@@ -84,7 +84,7 @@ async def create_war_poll(channel: discord.TextChannel, timestamp: int) -> None:
         description=build_description(timestamp),
         color=WAR_COLOR,
     )
-    message = await channel.send(embed=embed, view=WarPollView())
+    message = await channel.send(embed=embed, view=WarPollView(channel.id))
     war_votes[message.id] = empty_votes()
     for emoji in VOTE_EMOJIS:
         await message.add_reaction(emoji)
@@ -173,7 +173,7 @@ async def render_war_poll(message: discord.Message, timestamp: int, votes: Votes
                 description=description,
                 color=embed.color,
             ),
-            view=WarPollView(),
+            view=WarPollView(message.channel.id),
         )
 
 
@@ -268,12 +268,13 @@ async def on_war_reaction_remove(payload: discord.RawReactionActionEvent) -> Non
 class WarPollView(discord.ui.View):
     """Bouton sous les sondages de war. Persistant : marche après un redémarrage."""
 
-    def __init__(self) -> None:
+    def __init__(self, channel_id: int | None = None) -> None:
         super().__init__(timeout=None)
+        # Le libellé ne sert qu'à l'affichage : le clic est reconnu par custom_id
+        self.copy_names.label = bilingual(channel_id, "Copier", "Copy")
 
     @discord.ui.button(
-        label="Copier / Copy",
-        emoji="📋",
+        label="Copier",
         style=discord.ButtonStyle.secondary,
         custom_id="war:copy_names",
     )
@@ -282,6 +283,13 @@ class WarPollView(discord.ui.View):
     ) -> None:
         """Envoie les noms en texte simple, visible seulement par celui qui clique."""
         await send_war_names(interaction)
+
+
+def bilingual(channel_id: int | None, french: str, english: str) -> str:
+    """Français, suivi de l'anglais dans les salons concernés."""
+    if channel_id in WAR_ENGLISH_CHANNEL_IDS:
+        return f"{french} / {english}"
+    return french
 
 
 async def send_war_names(interaction: discord.Interaction) -> None:
@@ -295,7 +303,10 @@ async def send_war_names(interaction: discord.Interaction) -> None:
         try:
             message = await channel.fetch_message(interaction.message.id)
         except discord.HTTPException:
-            await interaction.followup.send("Sondage introuvable.", ephemeral=True)
+            await interaction.followup.send(
+                bilingual(channel.id, "Sondage introuvable.", "Poll not found."),
+                ephemeral=True,
+            )
             return
         timestamp = war_timestamp(message)
         if timestamp is None:
@@ -310,13 +321,14 @@ async def send_war_names(interaction: discord.Interaction) -> None:
     ]
     if not categories:
         await interaction.followup.send(
-            "Personne n'a encore répondu. / Nobody has answered yet.", ephemeral=True
+            bilingual(channel.id, "Personne n'a encore répondu.", "Nobody has answered yet."),
+            ephemeral=True,
         )
         return
 
     # Le texte copiable est dans le contenu, le titre de la catégorie dans l'embed
     everyone = [name for _, names in categories for name in names]
-    for title, names in [("Tous / All", everyone), *categories]:
+    for title, names in [(bilingual(channel.id, "Tous", "All"), everyone), *categories]:
         await interaction.followup.send(
             ", ".join(names),
             embed=discord.Embed(title=f"{title} ({len(names)})", color=WAR_COLOR),
