@@ -381,7 +381,7 @@ async def war_reminders_loop() -> None:
     for channel_id in WAR_CHANNELS:
         channel_text = text
         if text and channel_id in WAR_ENGLISH_CHANNEL_IDS:
-            channel_text = f"{text}  {WAR_REMINDERS_EN[text]}"
+            channel_text = f"{text} \n {WAR_REMINDERS_EN[text]}"
         await send_to_war_channel(
             channel_id, f"{role_mentions(channel_id)} {channel_text}".strip()
         )
