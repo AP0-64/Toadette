@@ -84,7 +84,7 @@ async def create_war_poll(channel: discord.TextChannel, timestamp: int) -> None:
         description=build_description(timestamp),
         color=WAR_COLOR,
     )
-    message = await channel.send(embed=embed)
+    message = await channel.send(embed=embed, view=WarPollView())
     war_votes[message.id] = empty_votes()
     for emoji in VOTE_EMOJIS:
         await message.add_reaction(emoji)
@@ -163,15 +163,18 @@ async def hydrate_war_votes(message: discord.Message) -> Votes:
 
 
 async def render_war_poll(message: discord.Message, timestamp: int, votes: Votes) -> None:
-    """Met à jour l'embed si les votes affichés ont changé."""
+    """Met à jour l'embed si les votes affichés ont changé (et ajoute le bouton Copier)."""
     embed = message.embeds[0]
     description = build_description(timestamp, votes)
-    if description != embed.description:
-        await message.edit(embed=discord.Embed(
-            title=embed.title,
-            description=description,
-            color=embed.color,
-        ))
+    if description != embed.description or not message.components:
+        await message.edit(
+            embed=discord.Embed(
+                title=embed.title,
+                description=description,
+                color=embed.color,
+            ),
+            view=WarPollView(),
+        )
 
 
 async def fetch_war_poll(
@@ -260,6 +263,67 @@ async def on_war_reaction_remove(payload: discord.RawReactionActionEvent) -> Non
             await render_war_poll(message, timestamp, votes)
 
 
+# --- Bouton Copier -----------------------------------------------------------
+
+class WarPollView(discord.ui.View):
+    """Bouton sous les sondages de war. Persistant : marche après un redémarrage."""
+
+    def __init__(self) -> None:
+        super().__init__(timeout=None)
+
+    @discord.ui.button(
+        label="Copier / Copy",
+        emoji="📋",
+        style=discord.ButtonStyle.secondary,
+        custom_id="war:copy_names",
+    )
+    async def copy_names(
+        self, interaction: discord.Interaction, _button: discord.ui.Button
+    ) -> None:
+        """Envoie les noms en texte simple, visible seulement par celui qui clique."""
+        await send_war_names(interaction)
+
+
+async def send_war_names(interaction: discord.Interaction) -> None:
+    """Un message avec tous les votants, puis un par catégorie : chacun se copie d'un coup."""
+    channel = interaction.channel
+    if interaction.message is None or not isinstance(channel, discord.TextChannel):
+        return
+    await interaction.response.defer(ephemeral=True, thinking=True)
+
+    async with channel_lock(channel.id):
+        try:
+            message = await channel.fetch_message(interaction.message.id)
+        except discord.HTTPException:
+            await interaction.followup.send("Sondage introuvable.", ephemeral=True)
+            return
+        timestamp = war_timestamp(message)
+        if timestamp is None:
+            return
+        votes = await hydrate_war_votes(message)
+        await render_war_poll(message, timestamp, votes)
+
+    categories = [
+        (f"{emoji} {label}", list(votes[emoji].values()))
+        for emoji, label in [*WAR_OPTIONS, WAR_DROPPED]
+        if votes[emoji]
+    ]
+    if not categories:
+        await interaction.followup.send(
+            "Personne n'a encore répondu. / Nobody has answered yet.", ephemeral=True
+        )
+        return
+
+    # Le texte copiable est dans le contenu, le titre de la catégorie dans l'embed
+    everyone = [name for _, names in categories for name in names]
+    for title, names in [("Tous / All", everyone), *categories]:
+        await interaction.followup.send(
+            ", ".join(names),
+            embed=discord.Embed(title=f"{title} ({len(names)})", color=WAR_COLOR),
+            ephemeral=True,
+        )
+
+
 # --- Messages programmés ------------------------------------------------------
 
 def role_mentions(channel_id: int) -> str:
@@ -317,7 +381,7 @@ async def war_reminders_loop() -> None:
     for channel_id in WAR_CHANNELS:
         channel_text = text
         if text and channel_id in WAR_ENGLISH_CHANNEL_IDS:
-            channel_text = f"{text} / {WAR_REMINDERS_EN[text]}"
+            channel_text = f"{text}  {WAR_REMINDERS_EN[text]}"
         await send_to_war_channel(
             channel_id, f"{role_mentions(channel_id)} {channel_text}".strip()
         )
@@ -356,7 +420,8 @@ async def war_purge_loop() -> None:
 
 
 def start_war_loops() -> None:
-    """Démarre les boucles des wars (une seule fois)."""
+    """Démarre les boucles des wars (une seule fois) et écoute le bouton Copier."""
+    client.add_view(WarPollView())
     for loop in (war_polls_loop, war_reminders_loop, war_missing_loop, war_purge_loop):
         if not loop.is_running():
             loop.start()
