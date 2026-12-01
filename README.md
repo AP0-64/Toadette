@@ -76,20 +76,21 @@ Si le bot démarre dans la journée, il poste les sondages manquants des wars pa
 
 **Portail développeur → Bot** : activer **Message Content Intent**.
 
-**Portail développeur → OAuth2 / Bot → Permissions du bot** : cocher les cases ci-dessous (entier : `360777477184`).
+**Portail développeur → OAuth2 / Bot → Permissions du bot** : cocher les cases ci-dessous (entier : `360777477312`).
 
 | Permission | Pourquoi |
 | --- | --- |
+| Voir les logs du serveur | Savoir qui a ajouté le bot, pour lui écrire en privé |
 | Voir les salons | Voir les messages et réactions |
 | Envoyer des messages | Poster les sondages |
-| Intégrer des liens | Afficher l'embed du sondage |
-| Voir les anciens messages | Relire le planning et les sondages du salon |
-| Ajouter des réactions | Mettre ✅ ❓ ❌ |
-| Gérer les messages | Retirer l'ancien vote quand un joueur change d'avis, vider le salon à chaque planning |
 | Créer des fils privés | Créer le lobby |
 | Envoyer des messages dans les fils | Écrire dans le lobby |
+| Gérer les messages | Retirer l'ancien vote quand un joueur change d'avis, vider le salon à chaque planning |
 | Gérer les fils | Supprimer le lobby à H+4h |
-| Mentionner @everyone, @here et tous les rôles | Pinger le rôle `@Lounge` s'il n'est pas mentionnable par tous |
+| Intégrer des liens | Afficher l'embed du sondage |
+| Voir les anciens messages | Relire le planning et les sondages du salon |
+| Mentionner tout le monde | Pinger le rôle `@Lounge` s'il n'est pas mentionnable par tous |
+| Ajouter des réactions | Mettre ✅ ❓ ❌ |
 
 ## Réglages
 

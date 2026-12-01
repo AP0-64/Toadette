@@ -67,6 +67,36 @@ async def on_ready() -> None:
     start_war_loops()
 
 
+async def find_adder(guild: discord.Guild) -> discord.User | discord.Member | None:
+    """Qui a ajouté le bot, lu dans le journal d'audit (None sans la permission)."""
+    try:
+        async for entry in guild.audit_logs(limit=5, action=discord.AuditLogAction.bot_add):
+            if client.user and entry.target and entry.target.id == client.user.id:
+                return entry.user
+    except discord.HTTPException as e:
+        print(f"Journal d'audit illisible sur {guild.name} : {e}")
+    return None
+
+
+async def send_dm(user: discord.abc.User, content: str) -> None:
+    """Message privé (ignoré si l'utilisateur les refuse)."""
+    try:
+        await user.send(content)
+    except discord.HTTPException as e:
+        print(f"Impossible d'écrire en privé à {user.name} : {e}")
+
+
+@client.event
+async def on_guild_join(guild: discord.Guild) -> None:
+    """Bot ajouté sur un serveur : message privé à celui qui l'a ajouté, et au propriétaire du bot."""
+    adder = await find_adder(guild)
+    if adder is not None:
+        await send_dm(adder, "Hello world")
+    who = f"{adder.display_name} (@{adder.name})" if adder else "Quelqu'un"
+    owner = (await client.application_info()).owner
+    await send_dm(owner, f"{who} a ajouté Toadette sur le serveur {guild.name}")
+
+
 @client.event
 async def on_message(message: discord.Message) -> None:
     """Un nouveau planning vide le salon et remplace le précédent."""
