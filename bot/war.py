@@ -101,10 +101,13 @@ async def find_war_polls(channel: discord.TextChannel) -> dict[int, discord.Mess
 
 
 def today_wars() -> list[int]:
-    """Timestamps des wars du jour (heure de Paris)."""
-    today = datetime.datetime.now(PARIS).date()
+    """Timestamps des wars du jour (heure de Paris), ou du lendemain à partir de 23h35."""
+    now = datetime.datetime.now(PARIS)
+    day = now.date()
+    if now.time() >= WAR_POLLS_TIME.replace(tzinfo=None):
+        day += datetime.timedelta(days=1)
     return [
-        int(datetime.datetime.combine(today, datetime.time(hour), PARIS).timestamp())
+        int(datetime.datetime.combine(day, datetime.time(hour), PARIS).timestamp())
         for hour in WAR_HOURS
     ]
 
@@ -376,13 +379,13 @@ async def missing_lines(channel_id: int) -> list[str]:
 
 @tasks.loop(time=WAR_POLLS_TIME)
 async def war_polls_loop() -> None:
-    """Minuit : sondages des wars de 20h, 21h, 22h et 23h."""
+    """23h35 : sondages des wars du lendemain (20h, 21h, 22h et 23h)."""
     await post_war_polls()
 
 
 @tasks.loop(time=list(WAR_REMINDERS))
 async def war_reminders_loop() -> None:
-    """00h05, 9h, 13h : mention des rôles (+ texte du rappel)."""
+    """23h40, 9h, 13h : texte du rappel (français, puis anglais si besoin), puis mention des rôles."""
     now = datetime.datetime.now(PARIS)
     # Rappel le plus proche de l'heure actuelle
     reminder = min(
@@ -391,12 +394,11 @@ async def war_reminders_loop() -> None:
     )
     text = WAR_REMINDERS[reminder]
     for channel_id in WAR_CHANNELS:
-        channel_text = text
+        lines = [text] if text else []
         if text and channel_id in WAR_ENGLISH_CHANNEL_IDS:
-            channel_text = f"{text} \n {WAR_REMINDERS_EN[text]}"
-        await send_to_war_channel(
-            channel_id, f"{role_mentions(channel_id)} {channel_text}".strip()
-        )
+            lines.append(WAR_REMINDERS_EN[text])
+        lines.append(role_mentions(channel_id))
+        await send_to_war_channel(channel_id, "\n".join(lines))
 
 
 @tasks.loop(time=WAR_MISSING_TIME)
@@ -410,7 +412,7 @@ async def war_missing_loop() -> None:
             continue
         if lines:
             await send_to_war_channel(
-                channel_id, role_mentions(channel_id) + "\n" + "\n".join(lines)
+                channel_id, "\n".join([*lines, role_mentions(channel_id)])
             )
 
 

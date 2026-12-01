@@ -45,6 +45,7 @@ python3 main.py
 
 5. **Ping Lounge** : tous les jours à 9h et 16h (heure de Paris), le bot écrit `@Lounge` dans chacun de ses salons.
    Si le serveur a un rôle `Lounge`, il est vraiment mentionné (notification). Sinon c'est du simple texte.
+   Le ping est supprimé dès qu'il n'y a plus aucun sondage au-dessus de lui.
 
 Rien n'est stocké sur disque : le bot relit ses salons chaque minute.
 
@@ -58,16 +59,16 @@ Un redémarrage ne fait donc rien perdre. Si un planning a été posté pendant 
 
 Indépendant des SQ, dans les salons `WAR_CHANNELS` (un par serveur). Toutes les heures sont celles de Paris.
 
-- **00h00 : sondages** des wars de 20h, 21h, 22h et 23h. Chaque sondage affiche la date et l'heure converties à l'heure de chaque membre.
+- **23h35 : sondages** des wars du lendemain, de 20h, 21h, 22h et 23h. Chaque sondage affiche la date et l'heure converties à l'heure de chaque membre.
   Réactions : ✅ Can / ❕ Can sub / ❔ Not sure / ❌ Can't, un seul vote par joueur.
   Un joueur ✅ ou ❕ qui passe à ❌ **à moins de 2h** de la war est affiché en **✖️ Dropped**.
   S'il revote, il sort de Dropped.
-- **00h05** : mention des rôles du salon.
-- **9h** : mention des rôles + « oubliez pas de voter ».
-- **13h** : mention des rôles + « oubliez pas de mettre vos dispo ».
-- **17h** : mention des rôles + une ligne `21:00 : +x` par war à qui il manque 1 à 3 joueurs pour être 6 (✅ et ❕ comptent).
+- **9h** : mention des rôles + « Oubliez pas de voter ».
+- **13h** : mention des rôles + « Oubliez pas de mettre vos dispos ».
+- **17h** : mention des rôles + une ligne `21:00 : +x` par war à qui il manque 1 à 3 joueurs pour être 6 (seuls les ✅ comptent).
   Les wars complètes, ou à qui il en manque 4 ou plus, n'ont pas de ligne. Si aucune war n'a de ligne, le message n'est pas envoyé.
 - **23h30 : nettoyage** des salons `WAR_PURGE_CHANNEL_IDS` (messages épinglés conservés).
+- **23h40** : mention des rôles du salon.
 
 Si le bot démarre dans la journée, il poste les sondages manquants des wars pas encore commencées.
 

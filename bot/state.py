@@ -10,7 +10,13 @@ from dataclasses import dataclass
 import discord
 
 from .client import client
-from .config import HISTORY_LIMIT, PLANNING_AUTHORS, POLL_LINE_PATTERN, REMINDER_BEFORE
+from .config import (
+    HISTORY_LIMIT,
+    LOUNGE_ROLE_NAME,
+    PLANNING_AUTHORS,
+    POLL_LINE_PATTERN,
+    REMINDER_BEFORE,
+)
 
 POLL_TITLE_PATTERN = re.compile(r"^(.*) \(ID: #(\d+)\)$")
 POLL_TIME_PATTERN = re.compile(r"<t:(\d+):F>")
@@ -58,21 +64,40 @@ def poll_event(message: discord.Message) -> Event | None:
     return Event(title.group(2), title.group(1), int(when.group(1)))
 
 
-async def read_channel(
-    channel: discord.TextChannel,
-) -> tuple[discord.Message | None, dict[str, tuple[discord.Message, Event]]]:
-    """Retourne le dernier planning du salon et les sondages publiés depuis (par event_id).
+def is_lounge_ping(message: discord.Message) -> bool:
+    """Ping Lounge envoyé par le bot (vraie mention ou simple texte "@Lounge")."""
+    if message.author != client.user or message.embeds:
+        return False
+    if message.content == f"@{LOUNGE_ROLE_NAME}":
+        return True
+    roles = message.role_mentions
+    return len(roles) == 1 and roles[0].name == LOUNGE_ROLE_NAME and message.content == roles[0].mention
+
+
+@dataclass
+class ChannelState:
+    """Ce que le bot retrouve dans un salon depuis le dernier planning."""
+    planning: discord.Message | None
+    polls: dict[str, tuple[discord.Message, Event]]  # par event_id
+    pings: list[discord.Message]  # pings Lounge
+
+
+async def read_channel(channel: discord.TextChannel) -> ChannelState:
+    """Retourne le dernier planning du salon, puis les sondages et pings Lounge publiés depuis.
 
     Ce qui précède le planning est obsolète : le salon est vidé à chaque planning.
     """
     polls: dict[str, tuple[discord.Message, Event]] = {}
+    pings: list[discord.Message] = []
     async for message in channel.history(limit=HISTORY_LIMIT):
         if planning_events(message):
-            return message, polls
+            return ChannelState(message, polls, pings)
         event = poll_event(message)
         if event:
             polls.setdefault(event.event_id, (message, event))
-    return None, polls
+        elif is_lounge_ping(message):
+            pings.append(message)
+    return ChannelState(None, polls, pings)
 
 
 async def find_lobbies(

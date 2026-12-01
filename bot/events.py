@@ -45,7 +45,7 @@ async def catch_up_plannings() -> None:
             continue
         async with channel_lock(channel_id):
             try:
-                planning, _ = await read_channel(channel)
+                planning = (await read_channel(channel)).planning
             except discord.HTTPException as e:
                 print(f"Impossible de relire le salon {channel_id} : {e}")
                 continue

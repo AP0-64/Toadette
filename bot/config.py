@@ -82,19 +82,19 @@ WAR_TEAM_SIZE = 6
 WAR_MAX_MISSING = 3  # Au-delà, l'heure n'apparaît pas dans le rappel de 17h
 
 WAR_PURGE_TIME = datetime.time(hour=23, minute=30, tzinfo=PARIS)
-WAR_POLLS_TIME = datetime.time(hour=0, tzinfo=PARIS)
+WAR_POLLS_TIME = datetime.time(hour=23, minute=35, tzinfo=PARIS)  # Wars du lendemain
 # Rappels : heure -> texte après les mentions
 WAR_REMINDERS = {
-    datetime.time(hour=0, minute=5, tzinfo=PARIS): "",
-    datetime.time(hour=9, tzinfo=PARIS): "oubliez pas de voter",
-    datetime.time(hour=13, tzinfo=PARIS): "oubliez pas de mettre vos dispos",
+    datetime.time(hour=23, minute=40, tzinfo=PARIS): "",
+    datetime.time(hour=9, tzinfo=PARIS): "Oubliez pas de voter",
+    datetime.time(hour=13, tzinfo=PARIS): "Oubliez pas de mettre vos dispos",
 }
 # Salons où les rappels sont aussi écrits en anglais
 WAR_ENGLISH_CHANNEL_IDS = {
     1378729909224210538,  # https://discord.com/channels/1374645694618665060/1378729909224210538
 }
 WAR_REMINDERS_EN = {
-    "oubliez pas de voter": "don't forget to vote",
-    "oubliez pas de mettre vos dispos": "don't forget to set your availability",
+    "Oubliez pas de voter": "Don't forget to vote",
+    "Oubliez pas de mettre vos dispos": "Don't forget to set your availability",
 }
 WAR_MISSING_TIME = datetime.time(hour=17, tzinfo=PARIS)

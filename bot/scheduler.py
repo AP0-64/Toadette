@@ -26,7 +26,10 @@ from .state import (
 
 @tasks.loop(minutes=1)
 async def check_channels() -> None:
-    """H-24h : sondage. H-1h : lobby. H+4h : suppression du lobby et du sondage."""
+    """H-24h : sondage. H-1h : lobby. H+4h : suppression du lobby et du sondage.
+
+    Un ping Lounge sans plus aucun sondage au-dessus de lui est supprimé.
+    """
     for channel_id in BOT_CHANNEL_IDS:
         channel = await resolve_channel(channel_id)
         if not isinstance(channel, discord.TextChannel):
@@ -41,7 +44,8 @@ async def check_channels() -> None:
 async def process_channel(channel: discord.TextChannel) -> None:
     """Relit le salon et fait ce qui est dû. À appeler avec channel_lock(channel.id)."""
     now = time.time()
-    planning, polls = await read_channel(channel)
+    state = await read_channel(channel)
+    planning, polls = state.planning, state.polls
 
     # H-24h : sondage de chaque event du planning qui n'en a pas encore
     if planning is not None:
@@ -67,9 +71,27 @@ async def process_channel(channel: discord.TextChannel) -> None:
             await delete_lobby(lobby)
 
     # H+4h : suppression du sondage, devenu inutile
+    remaining = []
     for message, event in polls.values():
         if now >= event.timestamp + THREADS_LIFETIME:
             await delete_poll(message)
+        else:
+            remaining.append(message)
+
+    # Ping Lounge : supprimé dès qu'aucun sondage n'est au-dessus de lui
+    for ping in state.pings:
+        if not any(poll.created_at < ping.created_at for poll in remaining):
+            await delete_ping(ping)
+
+
+async def delete_ping(message: discord.Message) -> None:
+    """Supprime un ping Lounge devenu inutile."""
+    try:
+        await message.delete()
+    except discord.NotFound:
+        pass  # Déjà supprimé à la main
+    except discord.HTTPException as e:
+        print(f"Impossible de supprimer le ping Lounge {message.id} : {e}")
 
 
 @tasks.loop(time=LOUNGE_PING_TIMES)
