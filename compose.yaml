@@ -1,8 +1,8 @@
 services:
-  bottoadette:
+  toadette:
     build: .
-    image: bottoadette:latest
-    container_name: bottoadette
+    image: toadette:latest
+    container_name: toadette
     restart: unless-stopped        # relance auto après crash ou redémarrage du NAS
     volumes:
       - ./.env:/app/.env:ro        # token Discord, jamais copié dans l'image

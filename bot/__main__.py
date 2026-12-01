@@ -12,10 +12,10 @@ def run() -> None:
     """Lancer le bot Toadette"""
     load_dotenv()
 
-    token = os.getenv("DISCORD_TOKEN_BOTTOADETTE")
+    token = os.getenv("DISCORD_TOKEN_TOADETTE")
     if not token:
         raise RuntimeError(
-            "DISCORD_TOKEN_BOTTOADETTE manquant dans le fichier .env "
+            "DISCORD_TOKEN_TOADETTE manquant dans le fichier .env "
         )
 
     client.run(token)

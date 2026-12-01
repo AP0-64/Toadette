@@ -12,7 +12,7 @@ Python 3.10+ requis.
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.exemple .env   # puis colle le token du bot dans DISCORD_TOKEN_BOTTOADETTE
+cp .env.exemple .env   # puis colle le token du bot dans DISCORD_TOKEN_TOADETTE
 ```
 
 Lancer le bot :
