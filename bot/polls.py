@@ -2,7 +2,7 @@
 import discord
 
 from .client import client
-from .config import CAN_EMOJI, POLL_OPTIONS
+from .config import CAN_EMOJI, POLL_OPTIONS, SQ_COLOR
 from .state import Event, poll_event
 
 # État des votes en mémoire : message_id -> emoji -> {user_id: display_name}
@@ -77,7 +77,7 @@ async def create_poll(
     embed = discord.Embed(
         title=f"{event.format_type} (ID: #{event.event_id})",
         description=build_description(time_str),
-        color=0x2b2d31
+        color=SQ_COLOR,
     )
     poll_msg = await channel.send(embed=embed)
     vote_state[poll_msg.id] = {emoji: {} for emoji, _ in POLL_OPTIONS}

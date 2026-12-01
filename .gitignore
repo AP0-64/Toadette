@@ -145,6 +145,7 @@ env.bak/
 venv.bak/
 
 # Bot Toadette runtime file
+data/
 scheduled_polls.json
 active_polls.json
 

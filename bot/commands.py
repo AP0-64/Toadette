@@ -1,0 +1,541 @@
+"""Commandes slash : /help, /config (panneau) et un réglage par commande.
+
+Toutes les commandes de réglage sont réservées par défaut aux membres qui ont
+« Gérer le serveur » (modifiable par chaque serveur dans Paramètres → Intégrations).
+"""
+import zoneinfo
+
+import discord
+from discord import app_commands
+
+from .client import tree
+from .panel import ConfigPanel, PANEL_COLOR, after_change, describe
+from .settings import LANGUAGES, GuildSettings, Reminder, get_settings, save_settings
+from .text import resolve_mentions, tr, ui_language
+from .timeutil import format_duration, is_timezone, parse_duration, parse_time, parse_times
+
+MANAGE = discord.Permissions(manage_guild=True)
+LANGUAGE_CHOICES = [app_commands.Choice(name=label, value=value) for value, label in LANGUAGES.items()]
+OFF_WORDS = {"off", "non", "aucun", "none", "désactivé", "desactive"}
+_timezones: list[str] = []
+
+
+# --- Outils -------------------------------------------------------------------
+
+def settings_of(interaction: discord.Interaction) -> GuildSettings:
+    """Réglages du serveur de la commande."""
+    assert interaction.guild_id is not None  # Commandes réservées aux serveurs
+    return get_settings(interaction.guild_id)
+
+
+async def done(
+    interaction: discord.Interaction, settings: GuildSettings, section: str, french: str, english: str
+) -> None:
+    """Enregistre, confirme et affiche le résumé de la section."""
+    save_settings(settings)
+    lang = ui_language(interaction)
+    await interaction.response.send_message(
+        f"✅ {tr(lang, french, english)}", embed=describe(settings, section, lang), ephemeral=True
+    )
+    await after_change(settings, section)
+
+
+async def fail(interaction: discord.Interaction, french: str, english: str) -> None:
+    """Erreur visible seulement par la personne."""
+    lang = ui_language(interaction)
+    await interaction.response.send_message(f"⚠️ {tr(lang, french, english)}", ephemeral=True)
+
+
+def command_text(interaction: discord.Interaction, text: str) -> str:
+    """Texte saisi dans une commande : "\\n" = retour à la ligne, "@Rôle" = mention."""
+    text = text.replace("\\n", "\n").strip()
+    return resolve_mentions(interaction.guild, text) if interaction.guild else text
+
+
+def set_reminder(reminders: list[Reminder], hhmm: str, text: str) -> list[Reminder]:
+    """Ajoute le message (remplace celui de la même heure), trié par heure."""
+    kept = [r for r in reminders if r.time != hhmm]
+    return sorted([*kept, Reminder(hhmm, text)], key=lambda r: r.time)
+
+
+def reminder_choices(reminders: list[Reminder], current: str) -> list[app_commands.Choice[str]]:
+    """Autocomplétion : heures des messages existants."""
+    return [
+        app_commands.Choice(name=f"{r.time} — {r.text.replace(chr(10), ' ')}"[:100], value=r.time)
+        for r in sorted(reminders, key=lambda r: r.time)
+        if current in r.time or current.lower() in r.text.lower()
+    ][:25]
+
+
+def is_off(value: str) -> bool:
+    """« off », « non »… : désactiver."""
+    return value.strip().lower() in OFF_WORDS
+
+
+# --- /help et /config ---------------------------------------------------------
+
+def help_embed(lang: str) -> discord.Embed:
+    """Présentation de Toadette et liste des commandes."""
+    embed = discord.Embed(title="Toadette", color=PANEL_COLOR)
+    embed.description = tr(
+        lang,
+        "Toadette organise les events du serveur. Tout se règle avec **/config** "
+        "(panneau avec menus) ou avec les commandes ci-dessous, une par réglage. "
+        "Les heures sont celles du fuseau du serveur (`/general fuseau`).",
+        "Toadette runs the server's events. Everything is set up with **/config** "
+        "(a panel with menus) or with the commands below, one per setting. "
+        "Times use the server's time zone (`/general fuseau`).",
+    )
+    embed.add_field(
+        name="SQ",
+        value=tr(
+            lang,
+            "Quand le planning est posté dans le salon SQ (par un des auteurs autorisés), "
+            "le salon est vidé, puis pour chaque event : sondage ✅ ❓ ❌, lobby privé "
+            "pour les ✅, et suppression des deux après l'event. Des pings peuvent être "
+            "envoyés chaque jour ; ils s'effacent quand plus aucun sondage n'est au-dessus.\n"
+            "`/sq salon` `/sq langue` `/sq auteurs` `/sq delais` `/sq inscription` "
+            "`/sq ping-ajouter` `/sq ping-retirer` `/sq options`",
+            "When the schedule is posted in the SQ channel (by an allowed author), the "
+            "channel is emptied, then for each event: a ✅ ❓ ❌ poll, a private lobby for "
+            "the ✅, and both are deleted after the event. Daily pings can be sent; they "
+            "are removed once no poll is left above them.\n"
+            "`/sq salon` `/sq langue` `/sq auteurs` `/sq delais` `/sq inscription` "
+            "`/sq ping-ajouter` `/sq ping-retirer` `/sq options`",
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name="War",
+        value=tr(
+            lang,
+            "Chaque jour, un sondage par horaire de war (✅ Can, ❕ Can sub, ❔ Not sure, "
+            "❌ Can't). Un ✅/❕ qui passe à ❌ peu avant la war est marqué Dropped. "
+            "Bouton **Copier** pour récupérer les noms. Rappels programmés, et message "
+            "des joueurs manquants.\n"
+            "`/war salon` `/war langue` `/war titre` `/war horaires` `/war heure-sondages` "
+            "`/war rappel-ajouter` `/war rappel-retirer` `/war manquants` `/war dropped` "
+            "`/war bouton-copier`",
+            "Every day, one poll per war time (✅ Can, ❕ Can sub, ❔ Not sure, ❌ Can't). "
+            "A ✅/❕ switching to ❌ shortly before the war is marked Dropped. **Copy** "
+            "button to grab the names. Scheduled reminders, and a missing players message.\n"
+            "`/war salon` `/war langue` `/war titre` `/war horaires` `/war heure-sondages` "
+            "`/war rappel-ajouter` `/war rappel-retirer` `/war manquants` `/war dropped` "
+            "`/war bouton-copier`",
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name=tr(lang, "Nettoyage", "Cleanup"),
+        value=tr(
+            lang,
+            "Vide des salons chaque jour (les messages épinglés restent).\n"
+            "`/nettoyage ajouter` `/nettoyage retirer` `/nettoyage heure`",
+            "Empties channels every day (pinned messages stay).\n"
+            "`/nettoyage ajouter` `/nettoyage retirer` `/nettoyage heure`",
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name=tr(lang, "Astuces", "Tips"),
+        value=tr(
+            lang,
+            "Heures : `20`, `20h30`, `23:35`. Durées : `24h`, `1h30`, `90m`.\n"
+            "Dans un message, `@Rôle` devient une mention et `\\n` un retour à la ligne.\n"
+            "Pour désactiver : `/sq salon` ou `/war salon` sans salon, ou `off` comme heure.",
+            "Times: `20`, `20h30`, `23:35`. Durations: `24h`, `1h30`, `90m`.\n"
+            "In a message, `@Role` becomes a mention and `\\n` a line break.\n"
+            "To turn off: `/sq salon` or `/war salon` with no channel, or `off` as the time.",
+        ),
+        inline=False,
+    )
+    return embed
+
+
+@tree.command(name="help", description="Ce que fait Toadette et ses commandes / What Toadette does")
+async def help_command(interaction: discord.Interaction) -> None:
+    """Aide, visible seulement par la personne."""
+    await interaction.response.send_message(embed=help_embed(ui_language(interaction)), ephemeral=True)
+
+
+@tree.command(name="config", description="Panneau de réglages de Toadette / Toadette settings panel")
+@app_commands.guild_only()
+@app_commands.default_permissions(manage_guild=True)
+async def config_command(interaction: discord.Interaction) -> None:
+    """Ouvre le panneau, visible seulement par la personne."""
+    assert interaction.guild is not None
+    panel = ConfigPanel(interaction.guild, ui_language(interaction))
+    await interaction.response.send_message(embed=panel.embed(), view=panel, ephemeral=True)
+
+
+# --- /general -----------------------------------------------------------------
+
+general = app_commands.Group(
+    name="general", description="Réglages généraux / General settings",
+    guild_only=True, default_permissions=MANAGE,
+)
+
+
+@general.command(name="fuseau", description="Fuseau horaire du serveur / Server time zone")
+@app_commands.describe(fuseau="ex. Europe/Paris, America/New_York")
+async def general_timezone(interaction: discord.Interaction, fuseau: str) -> None:
+    """Fuseau utilisé pour toutes les heures du serveur."""
+    if not is_timezone(fuseau):
+        await fail(interaction, f"Fuseau inconnu : `{fuseau}`.", f"Unknown time zone: `{fuseau}`.")
+        return
+    settings = settings_of(interaction)
+    settings.timezone = fuseau
+    await done(interaction, settings, "general", f"Fuseau : `{fuseau}`", f"Time zone: `{fuseau}`")
+
+
+@general_timezone.autocomplete("fuseau")
+async def timezone_autocomplete(
+    _interaction: discord.Interaction, current: str
+) -> list[app_commands.Choice[str]]:
+    """Fuseaux qui contiennent le texte tapé."""
+    if not _timezones:
+        _timezones.extend(sorted(zoneinfo.available_timezones()))
+    current = current.lower().replace(" ", "_")
+    return [app_commands.Choice(name=z, value=z) for z in _timezones if current in z.lower()][:25]
+
+
+# --- /sq ----------------------------------------------------------------------
+
+sq_group = app_commands.Group(
+    name="sq", description="Réglages des SQ / SQ settings", guild_only=True, default_permissions=MANAGE,
+)
+
+
+@sq_group.command(name="salon", description="Salon des SQ (vide = désactiver) / SQ channel (empty = off)")
+async def sq_channel(interaction: discord.Interaction, salon: discord.TextChannel | None = None) -> None:
+    """Salon où le planning est posté."""
+    settings = settings_of(interaction)
+    settings.sq.channel_id = salon.id if salon else None
+    if salon:
+        await done(interaction, settings, "sq", f"Salon SQ : {salon.mention}", f"SQ channel: {salon.mention}")
+    else:
+        await done(interaction, settings, "sq", "SQ désactivées.", "SQ turned off.")
+
+
+@sq_group.command(name="langue", description="Langue des lobbies / Lobby language")
+@app_commands.choices(langue=LANGUAGE_CHOICES)
+async def sq_language(interaction: discord.Interaction, langue: app_commands.Choice[str]) -> None:
+    """Langue des messages des lobbies."""
+    settings = settings_of(interaction)
+    settings.sq.language = langue.value
+    await done(interaction, settings, "sq", f"Langue : {langue.name}", f"Language: {langue.name}")
+
+
+@sq_group.command(name="auteurs", description="Qui peut poster le planning / Who can post the schedule")
+@app_commands.describe(auteurs="Noms d'utilisateur séparés par des virgules / Usernames, comma separated")
+async def sq_authors(interaction: discord.Interaction, auteurs: str) -> None:
+    """Noms d'utilisateur (ou de webhook) autorisés à poster un planning."""
+    settings = settings_of(interaction)
+    settings.sq.planning_authors = [a.strip() for a in auteurs.split(",") if a.strip()]
+    await done(interaction, settings, "sq", "Auteurs du planning modifiés.", "Schedule authors updated.")
+
+
+@sq_group.command(name="delais", description="Quand poster, ouvrir le lobby, supprimer / Timings")
+@app_commands.describe(
+    sondage="Avant l'event, ex. 24h / Before the event",
+    lobby="Avant l'event, ex. 1h / Before the event",
+    suppression="Après le début, ex. 4h / After the start",
+)
+async def sq_timings(
+    interaction: discord.Interaction,
+    sondage: str | None = None,
+    lobby: str | None = None,
+    suppression: str | None = None,
+) -> None:
+    """Délais du sondage, du lobby et de la suppression."""
+    settings = settings_of(interaction)
+    sq = settings.sq
+    try:
+        # Tout est vérifié avant de modifier quoi que ce soit
+        poll, lobby_minutes, cleanup = (
+            parse_duration(v) if v else None for v in (sondage, lobby, suppression)
+        )
+    except ValueError:
+        await fail(interaction, "Durée invalide. Exemples : 24h, 1h30, 90m.", "Invalid duration. Examples: 24h, 1h30, 90m.")
+        return
+    # "0" est une vraie valeur (ex. lobby 0 = pas de lobby) : seul un champ vide ne change rien
+    if poll is not None:
+        sq.poll_before = poll
+    if lobby_minutes is not None:
+        sq.lobby_before = lobby_minutes
+    if cleanup is not None:
+        sq.cleanup_after = cleanup
+    await done(
+        interaction, settings, "sq",
+        f"Sondage {format_duration(sq.poll_before)} avant, lobby {format_duration(sq.lobby_before)} avant, "
+        f"suppression {format_duration(sq.cleanup_after)} après.",
+        f"Poll {format_duration(sq.poll_before)} before, lobby {format_duration(sq.lobby_before)} before, "
+        f"deleted {format_duration(sq.cleanup_after)} after.",
+    )
+
+
+@sq_group.command(name="inscription", description="Lien du salon d'inscription (vide = aucun) / Registration link")
+async def sq_registration(interaction: discord.Interaction, lien: str | None = None) -> None:
+    """Lien donné dans le lobby pour inscrire les squads."""
+    settings = settings_of(interaction)
+    settings.sq.registration_url = (lien or "").strip()
+    await done(interaction, settings, "sq", "Lien d'inscription modifié.", "Registration link updated.")
+
+
+@sq_group.command(name="ping-ajouter", description="Ping quotidien dans le salon SQ / Daily ping")
+@app_commands.describe(heure="ex. 9h, 16:00", texte="ex. @Lounge — \\n = retour à la ligne / line break")
+async def sq_ping_add(interaction: discord.Interaction, heure: str, texte: str) -> None:
+    """Ajoute (ou remplace) le ping de cette heure."""
+    try:
+        hhmm = parse_time(heure)
+    except ValueError:
+        await fail(interaction, f"Heure invalide : `{heure}`.", f"Invalid time: `{heure}`.")
+        return
+    settings = settings_of(interaction)
+    settings.sq.pings = set_reminder(settings.sq.pings, hhmm, command_text(interaction, texte))
+    await done(interaction, settings, "sq", f"Ping de {hhmm} enregistré.", f"{hhmm} ping saved.")
+
+
+@sq_group.command(name="options", description="Activer / désactiver des options / Turn options on or off")
+@app_commands.rename(vider="vider-salon", effacer_pings="supprimer-pings")
+@app_commands.describe(
+    vider="Vider le salon à chaque nouveau planning / Empty the channel on each schedule",
+    effacer_pings="Supprimer un ping quand plus aucun sondage n'est au-dessus / Delete pings",
+)
+async def sq_options(
+    interaction: discord.Interaction, vider: bool | None = None, effacer_pings: bool | None = None
+) -> None:
+    """Options activables des SQ."""
+    settings = settings_of(interaction)
+    if vider is not None:
+        settings.sq.clear_on_planning = vider
+    if effacer_pings is not None:
+        settings.sq.delete_pings = effacer_pings
+    await done(interaction, settings, "sq", "Options modifiées.", "Options updated.")
+
+
+@sq_group.command(name="ping-retirer", description="Supprime un ping / Remove a ping")
+async def sq_ping_remove(interaction: discord.Interaction, heure: str) -> None:
+    """Retire le ping de cette heure."""
+    settings = settings_of(interaction)
+    before = len(settings.sq.pings)
+    settings.sq.pings = [p for p in settings.sq.pings if p.time != heure]
+    if len(settings.sq.pings) == before:
+        await fail(interaction, f"Aucun ping à `{heure}`.", f"No ping at `{heure}`.")
+        return
+    await done(interaction, settings, "sq", f"Ping de {heure} supprimé.", f"{heure} ping removed.")
+
+
+@sq_ping_remove.autocomplete("heure")
+async def sq_ping_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    """Pings existants."""
+    return reminder_choices(settings_of(interaction).sq.pings, current)
+
+
+# --- /war ---------------------------------------------------------------------
+
+war_group = app_commands.Group(
+    name="war", description="Réglages des wars / War settings", guild_only=True, default_permissions=MANAGE,
+)
+
+
+@war_group.command(name="salon", description="Salon des wars (vide = désactiver) / War channel (empty = off)")
+async def war_channel(interaction: discord.Interaction, salon: discord.TextChannel | None = None) -> None:
+    """Salon des sondages et rappels de war."""
+    settings = settings_of(interaction)
+    settings.war.channel_id = salon.id if salon else None
+    if salon:
+        await done(interaction, settings, "war", f"Salon des wars : {salon.mention}", f"War channel: {salon.mention}")
+    else:
+        await done(interaction, settings, "war", "Wars désactivées.", "Wars turned off.")
+
+
+@war_group.command(name="langue", description="Langue du bouton Copier / Copy button language")
+@app_commands.choices(langue=LANGUAGE_CHOICES)
+async def war_language(interaction: discord.Interaction, langue: app_commands.Choice[str]) -> None:
+    """Langue du bouton Copier et de ses messages."""
+    settings = settings_of(interaction)
+    settings.war.language = langue.value
+    await done(interaction, settings, "war", f"Langue : {langue.name}", f"Language: {langue.name}")
+
+
+@war_group.command(name="titre", description="Titre des sondages (ex. War) / Poll title")
+async def war_title(interaction: discord.Interaction, titre: str) -> None:
+    """Titre affiché avant l'heure : « War 20 »."""
+    settings = settings_of(interaction)
+    settings.war.title = titre.strip()[:50] or "War"
+    await done(interaction, settings, "war", f"Titre : {settings.war.title}", f"Title: {settings.war.title}")
+
+
+@war_group.command(name="horaires", description="Horaires des wars / War times")
+@app_commands.describe(heures="ex. 20 21 22 23 ou 20h30 21h30")
+async def war_hours(interaction: discord.Interaction, heures: str) -> None:
+    """Une war (et un sondage) par horaire."""
+    try:
+        hours = parse_times(heures)
+    except ValueError:
+        await fail(interaction, f"Horaires invalides : `{heures}`.", f"Invalid times: `{heures}`.")
+        return
+    settings = settings_of(interaction)
+    settings.war.hours = hours
+    await done(interaction, settings, "war", f"Horaires : {', '.join(hours)}", f"Times: {', '.join(hours)}")
+
+
+@war_group.command(name="heure-sondages", description="Heure de publication des sondages / Poll time")
+@app_commands.describe(heure="ex. 23:35 (sondages des wars des 24h suivantes)")
+async def war_polls_time(interaction: discord.Interaction, heure: str) -> None:
+    """Heure à laquelle les sondages des 24h suivantes sont postés."""
+    try:
+        hhmm = parse_time(heure)
+    except ValueError:
+        await fail(interaction, f"Heure invalide : `{heure}`.", f"Invalid time: `{heure}`.")
+        return
+    settings = settings_of(interaction)
+    settings.war.polls_time = hhmm
+    await done(interaction, settings, "war", f"Sondages postés à {hhmm}.", f"Polls posted at {hhmm}.")
+
+
+@war_group.command(name="rappel-ajouter", description="Rappel quotidien / Daily reminder")
+@app_commands.describe(heure="ex. 9h, 13:00", texte="ex. Oubliez pas de voter\\n@Membres")
+async def war_reminder_add(interaction: discord.Interaction, heure: str, texte: str) -> None:
+    """Ajoute (ou remplace) le rappel de cette heure."""
+    try:
+        hhmm = parse_time(heure)
+    except ValueError:
+        await fail(interaction, f"Heure invalide : `{heure}`.", f"Invalid time: `{heure}`.")
+        return
+    settings = settings_of(interaction)
+    settings.war.reminders = set_reminder(settings.war.reminders, hhmm, command_text(interaction, texte))
+    await done(interaction, settings, "war", f"Rappel de {hhmm} enregistré.", f"{hhmm} reminder saved.")
+
+
+@war_group.command(name="rappel-retirer", description="Supprime un rappel / Remove a reminder")
+async def war_reminder_remove(interaction: discord.Interaction, heure: str) -> None:
+    """Retire le rappel de cette heure."""
+    settings = settings_of(interaction)
+    before = len(settings.war.reminders)
+    settings.war.reminders = [r for r in settings.war.reminders if r.time != heure]
+    if len(settings.war.reminders) == before:
+        await fail(interaction, f"Aucun rappel à `{heure}`.", f"No reminder at `{heure}`.")
+        return
+    await done(interaction, settings, "war", f"Rappel de {heure} supprimé.", f"{heure} reminder removed.")
+
+
+@war_reminder_remove.autocomplete("heure")
+async def war_reminder_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    """Rappels existants."""
+    return reminder_choices(settings_of(interaction).war.reminders, current)
+
+
+@war_group.command(name="manquants", description="Message des joueurs manquants / Missing players message")
+@app_commands.describe(
+    heure="ex. 17h, ou off pour désactiver / or off",
+    joueurs="Joueurs par équipe (6) / Players per team",
+    max_manquants="Signalé s'il manque au plus… (3) / Reported if at most… missing",
+    message="{manquants} = la liste, ex. {manquants}\\n@Membres",
+)
+async def war_missing(
+    interaction: discord.Interaction,
+    heure: str | None = None,
+    joueurs: app_commands.Range[int, 1, 99] | None = None,
+    max_manquants: app_commands.Range[int, 1, 99] | None = None,
+    message: str | None = None,
+) -> None:
+    """Heure, taille d'équipe, seuil et texte du message des joueurs manquants."""
+    settings = settings_of(interaction)
+    war = settings.war
+    if heure:
+        if is_off(heure):
+            war.missing_time = None
+        else:
+            try:
+                war.missing_time = parse_time(heure)
+            except ValueError:
+                await fail(interaction, f"Heure invalide : `{heure}`.", f"Invalid time: `{heure}`.")
+                return
+    if joueurs:
+        war.team_size = joueurs
+    if max_manquants:
+        war.max_missing = max_manquants
+    if message:
+        war.missing_text = command_text(interaction, message)
+    await done(interaction, settings, "war", "Joueurs manquants modifiés.", "Missing players updated.")
+
+
+@war_group.command(name="bouton-copier", description="Bouton Copier sous les sondages / Copy button")
+async def war_copy_button(interaction: discord.Interaction, actif: bool) -> None:
+    """Affiche ou cache le bouton Copier (aussi sur les sondages déjà postés)."""
+    settings = settings_of(interaction)
+    settings.war.copy_button = actif
+    await done(
+        interaction, settings, "war",
+        "Bouton Copier activé." if actif else "Bouton Copier désactivé.",
+        "Copy button on." if actif else "Copy button off.",
+    )
+
+
+@war_group.command(name="dropped", description="Délai du Dropped (ex. 2h) / Dropped window")
+@app_commands.describe(duree="Un ✅/❕ qui passe à ❌ à moins de cette durée de la war est Dropped")
+async def war_dropped(interaction: discord.Interaction, duree: str) -> None:
+    """Fenêtre avant la war où passer à ❌ compte comme Dropped."""
+    try:
+        minutes = parse_duration(duree)
+    except ValueError:
+        await fail(interaction, f"Durée invalide : `{duree}`.", f"Invalid duration: `{duree}`.")
+        return
+    settings = settings_of(interaction)
+    settings.war.drop_window = minutes
+    await done(
+        interaction, settings, "war",
+        f"Dropped si ❌ à moins de {format_duration(minutes)}.",
+        f"Dropped if ❌ less than {format_duration(minutes)} before.",
+    )
+
+
+# --- /nettoyage ---------------------------------------------------------------
+
+purge_group = app_commands.Group(
+    name="nettoyage", description="Salons vidés chaque jour / Channels emptied daily",
+    guild_only=True, default_permissions=MANAGE,
+)
+
+
+@purge_group.command(name="ajouter", description="Vider ce salon chaque jour / Empty this channel daily")
+async def purge_add(interaction: discord.Interaction, salon: discord.TextChannel) -> None:
+    """Ajoute un salon au nettoyage."""
+    settings = settings_of(interaction)
+    if salon.id not in settings.purge.channel_ids:
+        settings.purge.channel_ids.append(salon.id)
+    await done(interaction, settings, "purge", f"{salon.mention} sera vidé.", f"{salon.mention} will be emptied.")
+
+
+@purge_group.command(name="retirer", description="Ne plus vider ce salon / Stop emptying this channel")
+async def purge_remove(interaction: discord.Interaction, salon: discord.TextChannel) -> None:
+    """Retire un salon du nettoyage."""
+    settings = settings_of(interaction)
+    if salon.id not in settings.purge.channel_ids:
+        await fail(interaction, f"{salon.mention} n'est pas nettoyé.", f"{salon.mention} isn't emptied.")
+        return
+    settings.purge.channel_ids.remove(salon.id)
+    await done(interaction, settings, "purge", f"{salon.mention} ne sera plus vidé.", f"{salon.mention} won't be emptied.")
+
+
+@purge_group.command(name="heure", description="Heure du nettoyage (off = désactiver) / Cleanup time")
+@app_commands.describe(heure="ex. 23:30, ou off")
+async def purge_time(interaction: discord.Interaction, heure: str) -> None:
+    """Heure du nettoyage quotidien."""
+    settings = settings_of(interaction)
+    if is_off(heure):
+        settings.purge.time = None
+        await done(interaction, settings, "purge", "Nettoyage désactivé.", "Cleanup turned off.")
+        return
+    try:
+        settings.purge.time = parse_time(heure)
+    except ValueError:
+        await fail(interaction, f"Heure invalide : `{heure}`.", f"Invalid time: `{heure}`.")
+        return
+    await done(interaction, settings, "purge", f"Nettoyage à {settings.purge.time}.", f"Cleanup at {settings.purge.time}.")
+
+
+for group in (general, sq_group, war_group, purge_group):
+    tree.add_command(group)

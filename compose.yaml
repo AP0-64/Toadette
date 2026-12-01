@@ -6,6 +6,7 @@ services:
     restart: unless-stopped        # relance auto après crash ou redémarrage du NAS
     volumes:
       - ./.env:/app/.env:ro        # token Discord, jamais copié dans l'image
+      - ./data:/app/data           # réglages des serveurs (SQLite), gardés entre les mises à jour
     environment:
       TZ: Europe/Paris
     logging:

@@ -1,13 +1,9 @@
-"""Événements Discord : démarrage, planning posté, votes."""
+"""Événements Discord : démarrage, ajout sur un serveur, planning posté, votes."""
 import discord
 
-from .client import client
-from .config import (
-    BOT_CHANNEL_IDS,
-    CAN_EMOJI,
-    JOIN_LOG_CHANNEL_ID,
-    WAR_CHANNELS,
-)
+from . import commands  # noqa: F401  # pylint: disable=unused-import  (enregistre les commandes)
+from .client import client, tree
+from .config import CAN_EMOJI, JOIN_LOG_CHANNEL_ID
 from .lobby import sync_lobby
 from .polls import (
     get_poll_message,
@@ -16,14 +12,17 @@ from .polls import (
     resolve_channel,
     vote_state,
 )
-from .scheduler import check_channels, ping_lounge, process_channel
+from .scheduler import process_channel, start_loops
+from .settings import all_settings, get_settings
 from .state import channel_lock, planning_events, read_channel
 from .war import (
+    WarPollView,
     on_war_reaction_add,
     on_war_reaction_remove,
     post_war_polls,
-    start_war_loops,
 )
+
+_started = False
 
 
 async def clear_previous_messages(message: discord.Message) -> None:
@@ -39,14 +38,17 @@ async def clear_previous_messages(message: discord.Message) -> None:
 
 
 async def catch_up_plannings() -> None:
-    """Au démarrage : vide le salon si un planning a été posté pendant que le bot était éteint."""
-    for channel_id in BOT_CHANNEL_IDS:
+    """Au démarrage : vide le salon SQ si un planning a été posté pendant que le bot était éteint."""
+    for settings in all_settings():
+        channel_id = settings.sq.channel_id
+        if channel_id is None or not settings.sq.clear_on_planning:
+            continue
         channel = await resolve_channel(channel_id)
         if not isinstance(channel, discord.TextChannel):
             continue
         async with channel_lock(channel_id):
             try:
-                planning = (await read_channel(channel)).planning
+                planning = (await read_channel(channel, settings.sq.planning_authors)).planning
             except discord.HTTPException as e:
                 print(f"Impossible de relire le salon {channel_id} : {e}")
                 continue
@@ -56,16 +58,54 @@ async def catch_up_plannings() -> None:
 
 @client.event
 async def on_ready() -> None:
-    """Démarre les boucles de fond une fois le bot connecté."""
+    """Une seule fois : commandes, bouton Copier, rattrapage, puis boucles de fond."""
+    global _started  # pylint: disable=global-statement
     print("bot Toadette prêt")
+    if _started:
+        return  # Simple reconnexion
+    _started = True
+
+    client.add_view(WarPollView())
+    try:
+        await tree.sync()
+    except discord.HTTPException as e:
+        print(f"Impossible d'enregistrer les commandes : {e}")
     await catch_up_plannings()
-    if not check_channels.is_running():
-        check_channels.start()
-    if not ping_lounge.is_running():
-        ping_lounge.start()
-    # Sondages du jour manqués pendant que le bot était éteint
-    await post_war_polls()
-    start_war_loops()
+    # Sondages de war manqués pendant que le bot était éteint
+    for settings in all_settings():
+        await post_war_polls(settings)
+    start_loops()
+
+
+# --- Ajout sur un serveur -----------------------------------------------------
+
+WELCOME = """\
+👋 **Merci d'avoir ajouté Toadette sur {guild} !**
+
+Toadette organise les events de ton serveur :
+- **SQ** : à partir d'un planning, elle poste un sondage de dispo, ouvre un fil privé (lobby) pour ceux qui peuvent jouer, puis nettoie tout après l'event.
+- **Wars** : chaque jour, un sondage par horaire de war, des rappels, le nombre de joueurs manquants et un bouton pour copier les noms.
+- **Nettoyage** : vide les salons de ton choix chaque jour à l'heure de ton choix.
+
+Pour l'instant elle ne fait rien : tout est désactivé tant que tu n'as pas choisi les salons.
+➡️ Sur ton serveur, tape **/config** pour tout régler dans un panneau, ou **/help** pour voir les commandes.
+
+Seuls les membres avec la permission « Gérer le serveur » peuvent changer les réglages.
+
+---
+
+👋 **Thanks for adding Toadette to {guild}!**
+
+Toadette runs your server's events:
+- **SQ**: from a schedule, she posts an availability poll, opens a private thread (lobby) for those who can play, then cleans everything up after the event.
+- **Wars**: every day, one poll per war time, reminders, how many players are missing and a button to copy the names.
+- **Cleanup**: empties the channels you choose every day at the time you choose.
+
+For now she does nothing: everything stays off until you pick the channels.
+➡️ On your server, type **/config** to set everything up in a panel, or **/help** to see the commands.
+
+Only members with the "Manage Server" permission can change the settings.
+"""
 
 
 async def find_adder(guild: discord.Guild) -> discord.User | discord.Member | None:
@@ -89,10 +129,10 @@ async def send_dm(user: discord.abc.User, content: str) -> None:
 
 @client.event
 async def on_guild_join(guild: discord.Guild) -> None:
-    """Bot ajouté sur un serveur : message privé à celui qui l'a ajouté, et annonce dans JOIN_LOG_CHANNEL_ID."""
+    """Bot ajouté : présentation en privé à celui qui l'a ajouté, et annonce dans JOIN_LOG_CHANNEL_ID."""
     adder = await find_adder(guild)
     if adder is not None:
-        await send_dm(adder, "Hello world")
+        await send_dm(adder, WELCOME.format(guild=guild.name))
     who = f"{adder.display_name} (@{adder.name})" if adder else "Quelqu'un"
     channel = await resolve_channel(JOIN_LOG_CHANNEL_ID)
     if not isinstance(channel, discord.TextChannel):
@@ -107,34 +147,45 @@ async def on_guild_join(guild: discord.Guild) -> None:
         print(f"Impossible d'annoncer l'ajout sur {guild.name} : {e}")
 
 
+# --- Planning SQ --------------------------------------------------------------
+
 @client.event
 async def on_message(message: discord.Message) -> None:
-    """Un nouveau planning vide le salon et remplace le précédent."""
-    if message.author == client.user:
+    """Un nouveau planning dans le salon SQ vide le salon et remplace le précédent."""
+    if message.author == client.user or message.guild is None:
         return
-    if message.channel.id not in BOT_CHANNEL_IDS:
+    settings = get_settings(message.guild.id)
+    if message.channel.id != settings.sq.channel_id:
         return
     if not isinstance(message.channel, discord.TextChannel):
         return
 
     # Seul un message de planning déclenche quelque chose (un simple "ok" est ignoré)
-    if not planning_events(message):
+    if not planning_events(message, settings.sq.planning_authors):
         return
 
     async with channel_lock(message.channel.id):
-        await clear_previous_messages(message)
-        # Le planning est relu dans le salon : les events dans moins de 24h ont leur sondage
+        if settings.sq.clear_on_planning:
+            await clear_previous_messages(message)
+        # Le planning est relu dans le salon : les events assez proches ont leur sondage
         try:
-            await process_channel(message.channel)
+            await process_channel(message.channel, settings)
         except discord.HTTPException as e:
             print(f"Erreur HTTP sur le salon {message.channel.id} : {e}")
 
 
+# --- Votes --------------------------------------------------------------------
+
 @client.event
 async def on_raw_reaction_add(payload: discord.RawReactionActionEvent) -> None:
     """Un seul vote par joueur : le nouveau remplace l'ancien."""
-    if payload.channel_id in WAR_CHANNELS:
-        await on_war_reaction_add(payload)
+    if payload.guild_id is None:
+        return
+    settings = get_settings(payload.guild_id)
+    if payload.channel_id == settings.war.channel_id:
+        await on_war_reaction_add(payload, settings)
+        return
+    if payload.channel_id != settings.sq.channel_id:
         return
     message = await get_poll_message(payload)
     if message is None:
@@ -173,14 +224,19 @@ async def on_raw_reaction_add(payload: discord.RawReactionActionEvent) -> None:
     if changed:
         await render_embed(message, state)
         if emoji == CAN_EMOJI or was_can:
-            await sync_lobby(message, user_id, emoji == CAN_EMOJI)
+            await sync_lobby(message, user_id, emoji == CAN_EMOJI, settings.sq)
 
 
 @client.event
 async def on_raw_reaction_remove(payload: discord.RawReactionActionEvent) -> None:
     """Retire le vote du joueur et met à jour le sondage et le lobby."""
-    if payload.channel_id in WAR_CHANNELS:
-        await on_war_reaction_remove(payload)
+    if payload.guild_id is None:
+        return
+    settings = get_settings(payload.guild_id)
+    if payload.channel_id == settings.war.channel_id:
+        await on_war_reaction_remove(payload, settings)
+        return
+    if payload.channel_id != settings.sq.channel_id:
         return
     message = await get_poll_message(payload)
     if message is None:
@@ -196,4 +252,4 @@ async def on_raw_reaction_remove(payload: discord.RawReactionActionEvent) -> Non
     if removed or fresh:
         await render_embed(message, state)
         if emoji == CAN_EMOJI:
-            await sync_lobby(message, payload.user_id, False)
+            await sync_lobby(message, payload.user_id, False, settings.sq)

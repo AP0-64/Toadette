@@ -1,0 +1,709 @@
+"""Panneau /config : voir et modifier les réglages du serveur avec menus et formulaires.
+
+Le panneau n'est visible que par la personne qui l'a ouvert. Chaque modification
+est enregistrée tout de suite.
+"""
+import datetime
+import re
+
+import discord
+
+from .settings import LANGUAGES, GuildSettings, Reminder, get_settings, save_settings
+from .text import mentions_to_names, resolve_mentions, tr
+from .timeutil import (
+    format_duration,
+    is_timezone,
+    parse_duration,
+    parse_time,
+    parse_times,
+    zone,
+)
+
+PANEL_COLOR = 0xF47FFF
+SECTIONS = ("general", "sq", "war", "purge")
+_TIME_LINE = re.compile(r"^\s*\d{1,2}\s*([:hH]\s*(\d{2})?)?\s*$")
+
+
+# --- Textes partagés avec les commandes ---------------------------------------
+
+def section_name(section: str, lang: str) -> str:
+    """Nom affiché d'une section."""
+    return {
+        "general": tr(lang, "Général", "General"),
+        "sq": "SQ",
+        "war": "War",
+        "purge": tr(lang, "Nettoyage", "Cleanup"),
+    }[section]
+
+
+def channel_text(channel_id: int | None, lang: str) -> str:
+    """Mention du salon, ou « désactivé »."""
+    return f"<#{channel_id}>" if channel_id else tr(lang, "❌ désactivé", "❌ off")
+
+
+def reminders_text(reminders: list[Reminder], lang: str) -> str:
+    """Aperçu des messages programmés (une ligne par message)."""
+    if not reminders:
+        return tr(lang, "aucun", "none")
+    lines = []
+    for r in sorted(reminders, key=lambda r: r.time):
+        preview = r.text.replace("\n", " ⏎ ")
+        lines.append(f"`{r.time}` {preview[:120]}{'…' if len(preview) > 120 else ''}")
+    return "\n".join(lines)[:1024]
+
+
+def parse_reminders(text: str, guild: discord.Guild) -> list[Reminder]:
+    """Formulaire -> messages. Chaque message commence par une ligne avec l'heure seule.
+
+        09:00
+        Oubliez pas de voter
+        @Membres
+    """
+    reminders: list[Reminder] = []
+    for line in text.splitlines():
+        if _TIME_LINE.match(line):
+            reminders.append(Reminder(parse_time(line), ""))
+        elif reminders:
+            reminders[-1].text += line + "\n"
+        elif line.strip():
+            raise ValueError(line)
+    for r in reminders:
+        r.text = resolve_mentions(guild, r.text.strip())
+    return sorted(reminders, key=lambda r: r.time)
+
+
+def format_reminders(reminders: list[Reminder], guild: discord.Guild) -> str:
+    """Messages -> texte du formulaire (mentions lisibles : @Rôle)."""
+    return "\n\n".join(
+        f"{r.time}\n{mentions_to_names(guild, r.text)}"
+        for r in sorted(reminders, key=lambda r: r.time)
+    )
+
+
+def on_off(value: bool, lang: str) -> str:
+    """✅ oui / ❌ non."""
+    return tr(lang, "✅ oui", "✅ yes") if value else tr(lang, "❌ non", "❌ no")
+
+
+def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
+    """Résumé des réglages d'une section."""
+    embed = discord.Embed(
+        title=f"⚙️ Toadette — {section_name(section, lang)}",
+        color=PANEL_COLOR,
+    )
+    sq, war, purge = settings.sq, settings.war, settings.purge
+
+    if section == "general":
+        now = datetime.datetime.now(zone(settings.timezone))
+        embed.description = tr(
+            lang,
+            "Choisis une section dans le menu pour la régler. "
+            "Toutes les heures sont celles du fuseau ci-dessous.",
+            "Pick a section in the menu to set it up. "
+            "All times use the time zone below.",
+        )
+        embed.add_field(
+            name=tr(lang, "Fuseau horaire", "Time zone"),
+            value=f"`{settings.timezone}` ({tr(lang, 'il est', 'now')} {now:%H:%M})",
+            inline=False,
+        )
+        embed.add_field(name="SQ", value=channel_text(sq.channel_id, lang))
+        embed.add_field(name="War", value=channel_text(war.channel_id, lang))
+        embed.add_field(
+            name=tr(lang, "Nettoyage", "Cleanup"),
+            value=(
+                f"{len(purge.channel_ids)} {tr(lang, 'salon(s) à', 'channel(s) at')} {purge.time}"
+                if purge.channel_ids and purge.time
+                else tr(lang, "❌ désactivé", "❌ off")
+            ),
+        )
+
+    elif section == "sq":
+        embed.description = tr(
+            lang,
+            "Quand un planning est posté dans le salon SQ, Toadette poste un sondage "
+            "par event, ouvre un lobby pour les ✅ puis supprime tout après l'event.",
+            "When a schedule is posted in the SQ channel, Toadette posts a poll per "
+            "event, opens a lobby for the ✅ then deletes everything after the event.",
+        )
+        embed.add_field(name=tr(lang, "Salon", "Channel"), value=channel_text(sq.channel_id, lang))
+        embed.add_field(name=tr(lang, "Langue", "Language"), value=LANGUAGES[sq.language])
+        embed.add_field(
+            name=tr(lang, "Auteurs du planning", "Schedule authors"),
+            value=", ".join(f"`{a}`" for a in sq.planning_authors) or tr(lang, "aucun", "none"),
+            inline=False,
+        )
+        embed.add_field(
+            name=tr(lang, "Délais", "Timings"),
+            value=tr(
+                lang,
+                f"Sondage **{format_duration(sq.poll_before)}** avant l'event\n"
+                f"Lobby **{format_duration(sq.lobby_before)}** avant\n"
+                f"Suppression **{format_duration(sq.cleanup_after)}** après le début",
+                f"Poll **{format_duration(sq.poll_before)}** before the event\n"
+                f"Lobby **{format_duration(sq.lobby_before)}** before\n"
+                f"Deleted **{format_duration(sq.cleanup_after)}** after the start",
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name=tr(lang, "Lien d'inscription", "Registration link"),
+            value=sq.registration_url or tr(lang, "aucun", "none"),
+            inline=False,
+        )
+        embed.add_field(
+            name=tr(
+                lang,
+                "Pings (supprimés quand plus aucun sondage n'est au-dessus)",
+                "Pings (deleted once no poll is left above them)",
+            ),
+            value=reminders_text(sq.pings, lang),
+            inline=False,
+        )
+        embed.add_field(
+            name=tr(lang, "Vider le salon à chaque planning", "Empty the channel on each schedule"),
+            value=on_off(sq.clear_on_planning, lang),
+        )
+        embed.add_field(
+            name=tr(lang, "Supprimer les pings", "Delete the pings"),
+            value=on_off(sq.delete_pings, lang),
+        )
+
+    elif section == "war":
+        embed.description = tr(
+            lang,
+            "Chaque jour à l'heure des sondages, Toadette poste un sondage par horaire "
+            "de war (pour les 24h suivantes).",
+            "Every day at the poll time, Toadette posts one poll per war time "
+            "(for the next 24 hours).",
+        )
+        embed.add_field(name=tr(lang, "Salon", "Channel"), value=channel_text(war.channel_id, lang))
+        embed.add_field(name=tr(lang, "Langue", "Language"), value=LANGUAGES[war.language])
+        embed.add_field(name=tr(lang, "Titre", "Title"), value=war.title)
+        embed.add_field(
+            name=tr(lang, "Horaires des wars", "War times"),
+            value=", ".join(war.hours),
+        )
+        embed.add_field(name=tr(lang, "Sondages postés à", "Polls posted at"), value=war.polls_time)
+        embed.add_field(
+            name="Dropped",
+            value=tr(
+                lang,
+                f"✅/❕ → ❌ à moins de **{format_duration(war.drop_window)}**",
+                f"✅/❕ → ❌ less than **{format_duration(war.drop_window)}** before",
+            ),
+        )
+        embed.add_field(
+            name=tr(lang, "Rappels", "Reminders"),
+            value=reminders_text(war.reminders, lang),
+            inline=False,
+        )
+        embed.add_field(
+            name=tr(lang, "Bouton Copier", "Copy button"),
+            value=on_off(war.copy_button, lang),
+        )
+        embed.add_field(
+            name=tr(lang, "Joueurs manquants", "Missing players"),
+            value=(
+                tr(
+                    lang,
+                    f"À **{war.missing_time}**, pour les wars à qui il manque 1 à "
+                    f"{war.max_missing} joueurs (✅) sur {war.team_size}.\n",
+                    f"At **{war.missing_time}**, for wars missing 1 to "
+                    f"{war.max_missing} players (✅) out of {war.team_size}.\n",
+                )
+                + f"Message : {war.missing_text.replace(chr(10), ' ⏎ ')[:300]}"
+                if war.missing_time
+                else tr(lang, "❌ désactivé", "❌ off")
+            ),
+            inline=False,
+        )
+
+    else:
+        embed.description = tr(
+            lang,
+            "Chaque jour à l'heure choisie, Toadette vide ces salons "
+            "(les messages épinglés sont gardés).",
+            "Every day at the chosen time, Toadette empties these channels "
+            "(pinned messages are kept).",
+        )
+        embed.add_field(
+            name=tr(lang, "Salons", "Channels"),
+            value=" ".join(f"<#{c}>" for c in purge.channel_ids) or tr(lang, "aucun", "none"),
+            inline=False,
+        )
+        embed.add_field(
+            name=tr(lang, "Heure", "Time"),
+            value=purge.time or tr(lang, "❌ désactivé", "❌ off"),
+        )
+    return embed
+
+
+# --- Panneau ------------------------------------------------------------------
+
+class ConfigPanel(discord.ui.View):
+    """Menu de section, puis les réglages de la section choisie."""
+
+    def __init__(self, guild: discord.Guild, lang: str, section: str = "general") -> None:
+        super().__init__(timeout=15 * 60)
+        self.guild = guild
+        self.lang = lang
+        self.section = section
+        self.build()
+
+    @property
+    def settings(self) -> GuildSettings:
+        """Réglages à jour du serveur."""
+        return get_settings(self.guild.id)
+
+    def t(self, french: str, english: str) -> str:
+        """Texte dans la langue de la personne."""
+        return tr(self.lang, french, english)
+
+    def build(self) -> None:
+        """(Re)crée les composants de la section affichée."""
+        self.clear_items()
+        self.add_item(SectionSelect(self))
+        s = self.settings
+        if self.section == "general":
+            self.add_item(ModalButton(self, self.t("Fuseau horaire", "Time zone"), TimezoneModal, 1))
+        elif self.section == "sq":
+            self.add_item(ChannelPicker(self, "sq", s.sq.channel_id, self.t("Salon SQ", "SQ channel")))
+            self.add_item(LanguageSelect(self, "sq", s.sq.language))
+            self.add_item(ModalButton(self, self.t("Délais", "Timings"), SQTimingsModal, 3))
+            self.add_item(ModalButton(self, self.t("Planning & inscription", "Schedule & registration"), SQPlanningModal, 3))
+            self.add_item(ModalButton(self, "Pings", SQPingsModal, 3))
+            self.add_item(DisableButton(self, "sq", 4))
+            self.add_item(ToggleButton(self, "sq", "clear_on_planning", ("Vider au planning", "Empty on schedule")))
+            self.add_item(ToggleButton(self, "sq", "delete_pings", ("Supprimer les pings", "Delete pings")))
+        elif self.section == "war":
+            self.add_item(ChannelPicker(self, "war", s.war.channel_id, self.t("Salon des wars", "War channel")))
+            self.add_item(LanguageSelect(self, "war", s.war.language))
+            self.add_item(ModalButton(self, self.t("Horaires & titre", "Times & title"), WarTimesModal, 3))
+            self.add_item(ModalButton(self, self.t("Rappels", "Reminders"), WarRemindersModal, 3))
+            self.add_item(ModalButton(self, self.t("Joueurs manquants", "Missing players"), WarMissingModal, 3))
+            self.add_item(DisableButton(self, "war", 4))
+            self.add_item(ToggleButton(self, "war", "copy_button", ("Bouton Copier", "Copy button")))
+        else:
+            self.add_item(PurgePicker(self))
+            self.add_item(ModalButton(self, self.t("Heure", "Time"), PurgeTimeModal, 2))
+            self.add_item(DisableButton(self, "purge", 2))
+
+    def embed(self) -> discord.Embed:
+        """Résumé de la section affichée."""
+        return describe(self.settings, self.section, self.lang)
+
+    async def refresh(self, interaction: discord.Interaction) -> None:
+        """Réaffiche le panneau à jour (après un choix ou un formulaire)."""
+        self.build()
+        await interaction.response.edit_message(embed=self.embed(), view=self)
+
+    async def save(self, interaction: discord.Interaction, settings: GuildSettings) -> None:
+        """Enregistre puis réaffiche."""
+        save_settings(settings)
+        await self.refresh(interaction)
+        await after_change(settings, self.section)
+
+
+async def after_change(settings: GuildSettings, section: str) -> None:
+    """Effets immédiats d'un changement : les sondages de war manquants sont postés."""
+    if section == "war":
+        # pylint: disable-next=import-outside-toplevel
+        from .war import post_war_polls, refresh_copy_buttons
+        await post_war_polls(settings)
+        await refresh_copy_buttons(settings)
+
+
+async def send_error(interaction: discord.Interaction, message: str) -> None:
+    """Erreur visible seulement par la personne."""
+    await interaction.response.send_message(f"⚠️ {message}", ephemeral=True)
+
+
+# --- Composants ---------------------------------------------------------------
+
+class SectionSelect(discord.ui.Select):
+    """Choix de la section affichée."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        self.panel = panel
+        super().__init__(
+            row=0,
+            options=[
+                discord.SelectOption(
+                    label=section_name(s, panel.lang), value=s, default=s == panel.section
+                )
+                for s in SECTIONS
+            ],
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        self.panel.section = self.values[0]
+        await self.panel.refresh(interaction)
+
+
+class ChannelPicker(discord.ui.ChannelSelect):
+    """Salon SQ ou salon des wars."""
+
+    def __init__(self, panel: ConfigPanel, section: str, current: int | None, placeholder: str) -> None:
+        self.panel = panel
+        self.section = section
+        super().__init__(
+            row=1,
+            placeholder=placeholder,
+            channel_types=[discord.ChannelType.text],
+            default_values=[discord.Object(id=current)] if current else [],
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        settings = self.panel.settings
+        getattr(settings, self.section).channel_id = self.values[0].id
+        await self.panel.save(interaction, settings)
+
+
+class PurgePicker(discord.ui.ChannelSelect):
+    """Salons à vider chaque jour (plusieurs)."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        self.panel = panel
+        current = panel.settings.purge.channel_ids
+        super().__init__(
+            row=1,
+            placeholder=panel.t("Salons à vider", "Channels to empty"),
+            channel_types=[discord.ChannelType.text],
+            min_values=0,
+            max_values=25,
+            default_values=[discord.Object(id=c) for c in current[:25]],
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        settings = self.panel.settings
+        settings.purge.channel_ids = [c.id for c in self.values]
+        await self.panel.save(interaction, settings)
+
+
+class LanguageSelect(discord.ui.Select):
+    """Langue des messages de la section."""
+
+    def __init__(self, panel: ConfigPanel, section: str, current: str) -> None:
+        self.panel = panel
+        self.section = section
+        super().__init__(
+            row=2,
+            options=[
+                discord.SelectOption(label=label, value=value, default=value == current)
+                for value, label in LANGUAGES.items()
+            ],
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        settings = self.panel.settings
+        getattr(settings, self.section).language = self.values[0]
+        await self.panel.save(interaction, settings)
+
+
+class ModalButton(discord.ui.Button):
+    """Bouton qui ouvre un formulaire."""
+
+    def __init__(self, panel: ConfigPanel, label: str, modal: type, row: int) -> None:
+        super().__init__(label=label, style=discord.ButtonStyle.primary, row=row)
+        self.panel = panel
+        self.modal = modal
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_modal(self.modal(self.panel))
+
+
+class DisableButton(discord.ui.Button):
+    """Désactive la section (garde les autres réglages)."""
+
+    def __init__(self, panel: ConfigPanel, section: str, row: int) -> None:
+        super().__init__(
+            label=panel.t("Désactiver", "Turn off"), style=discord.ButtonStyle.danger, row=row
+        )
+        self.panel = panel
+        self.section = section
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        settings = self.panel.settings
+        if self.section == "purge":
+            settings.purge.channel_ids = []
+        else:
+            getattr(settings, self.section).channel_id = None
+        await self.panel.save(interaction, settings)
+
+
+class ToggleButton(discord.ui.Button):
+    """Active / désactive une option (vert = activée)."""
+
+    def __init__(self, panel: ConfigPanel, section: str, attribute: str, label: tuple[str, str]) -> None:
+        value = getattr(getattr(panel.settings, section), attribute)
+        super().__init__(
+            label=f"{panel.t(*label)} : {panel.t('oui', 'on') if value else panel.t('non', 'off')}",
+            style=discord.ButtonStyle.success if value else discord.ButtonStyle.secondary,
+            row=4,
+        )
+        self.panel = panel
+        self.section = section
+        self.attribute = attribute
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        settings = self.panel.settings
+        part = getattr(settings, self.section)
+        setattr(part, self.attribute, not getattr(part, self.attribute))
+        await self.panel.save(interaction, settings)
+
+
+# --- Formulaires --------------------------------------------------------------
+
+class PanelModal(discord.ui.Modal):
+    """Formulaire lié au panneau."""
+
+    def __init__(self, panel: ConfigPanel, title: str) -> None:
+        super().__init__(title=title[:45])
+        self.panel = panel
+
+    def field(self, label: str, default: str, **kwargs) -> discord.ui.TextInput:
+        """Ajoute un champ prérempli."""
+        item = discord.ui.TextInput(label=label[:45], default=default, **kwargs)
+        self.add_item(item)
+        return item
+
+
+class TimezoneModal(PanelModal):
+    """Fuseau horaire du serveur."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(panel, panel.t("Fuseau horaire", "Time zone"))
+        self.tz = self.field(
+            panel.t("Fuseau (ex. Europe/Paris, America/New_York)", "Zone (e.g. America/New_York)"),
+            panel.settings.timezone,
+            max_length=64,
+        )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        name = self.tz.value.strip()
+        if not is_timezone(name):
+            await send_error(interaction, self.panel.t(
+                f"Fuseau inconnu : `{name}`. Utilise /general fuseau pour avoir la liste.",
+                f"Unknown time zone: `{name}`. Use /general fuseau to get the list.",
+            ))
+            return
+        settings = self.panel.settings
+        settings.timezone = name
+        await self.panel.save(interaction, settings)
+
+
+class SQTimingsModal(PanelModal):
+    """Délais des SQ."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(panel, panel.t("SQ : délais", "SQ: timings"))
+        sq = panel.settings.sq
+        self.poll = self.field(
+            panel.t("Sondage avant l'event (ex. 24h)", "Poll before the event (e.g. 24h)"),
+            format_duration(sq.poll_before), max_length=16,
+        )
+        self.lobby = self.field(
+            panel.t("Lobby avant l'event (ex. 1h)", "Lobby before the event (e.g. 1h)"),
+            format_duration(sq.lobby_before), max_length=16,
+        )
+        self.cleanup = self.field(
+            panel.t("Suppression après le début (ex. 4h)", "Deleted after the start (e.g. 4h)"),
+            format_duration(sq.cleanup_after), max_length=16,
+        )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        try:
+            poll, lobby, cleanup = (
+                parse_duration(f.value) for f in (self.poll, self.lobby, self.cleanup)
+            )
+        except ValueError:
+            await send_error(interaction, self.panel.t(
+                "Durée invalide. Exemples : 24h, 1h30, 90m.",
+                "Invalid duration. Examples: 24h, 1h30, 90m.",
+            ))
+            return
+        settings = self.panel.settings
+        settings.sq.poll_before, settings.sq.lobby_before, settings.sq.cleanup_after = (
+            poll, lobby, cleanup,
+        )
+        await self.panel.save(interaction, settings)
+
+
+class SQPlanningModal(PanelModal):
+    """Qui peut poster le planning, et lien d'inscription des squads."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(panel, panel.t("SQ : planning et inscription", "SQ: schedule & registration"))
+        sq = panel.settings.sq
+        self.authors = self.field(
+            panel.t("Auteurs du planning (un par ligne)", "Schedule authors (one per line)"),
+            "\n".join(sq.planning_authors),
+            style=discord.TextStyle.paragraph, required=False, max_length=1000,
+        )
+        self.url = self.field(
+            panel.t("Lien du salon d'inscription (facultatif)", "Registration channel link (optional)"),
+            sq.registration_url, required=False, max_length=200,
+        )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        settings = self.panel.settings
+        settings.sq.planning_authors = [a.strip() for a in self.authors.value.splitlines() if a.strip()]
+        settings.sq.registration_url = self.url.value.strip()
+        await self.panel.save(interaction, settings)
+
+
+REMINDERS_HELP_FR = "Heure sur une ligne, message en dessous"
+REMINDERS_HELP_EN = "Time on its own line, message below"
+
+
+class RemindersModal(PanelModal):
+    """Messages programmés (pings SQ ou rappels de war)."""
+
+    section = ""
+    attribute = ""
+
+    def __init__(self, panel: ConfigPanel, title: str) -> None:
+        super().__init__(panel, title)
+        reminders = getattr(getattr(panel.settings, self.section), self.attribute)
+        self.text = self.field(
+            panel.t(REMINDERS_HELP_FR, REMINDERS_HELP_EN),
+            format_reminders(reminders, panel.guild),
+            style=discord.TextStyle.paragraph,
+            required=False,
+            max_length=4000,
+            placeholder="09:00\nOubliez pas de voter\n@Membres\n\n13:00\n...",
+        )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        try:
+            reminders = parse_reminders(self.text.value, self.panel.guild)
+        except ValueError as e:
+            await send_error(interaction, self.panel.t(
+                f"Chaque message doit commencer par une ligne avec l'heure seule (ex. 09:00). "
+                f"Ligne incorrecte : `{e}`",
+                f"Each message must start with a line holding only the time (e.g. 09:00). "
+                f"Wrong line: `{e}`",
+            ))
+            return
+        settings = self.panel.settings
+        setattr(getattr(settings, self.section), self.attribute, reminders)
+        await self.panel.save(interaction, settings)
+
+
+class SQPingsModal(RemindersModal):
+    """Pings du salon SQ."""
+
+    section, attribute = "sq", "pings"
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(panel, panel.t("SQ : pings", "SQ: pings"))
+
+
+class WarRemindersModal(RemindersModal):
+    """Rappels du salon des wars."""
+
+    section, attribute = "war", "reminders"
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(panel, panel.t("War : rappels", "War: reminders"))
+
+
+class WarTimesModal(PanelModal):
+    """Horaires des wars, heure des sondages, titre, délai Dropped."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(panel, panel.t("War : horaires et titre", "War: times & title"))
+        war = panel.settings.war
+        self.hours = self.field(
+            panel.t("Horaires des wars (ex. 20 21 22 23)", "War times (e.g. 20 21 22 23)"),
+            " ".join(war.hours), max_length=200,
+        )
+        self.polls_time = self.field(
+            panel.t("Heure des sondages (ex. 23:35)", "Poll time (e.g. 23:35)"),
+            war.polls_time, max_length=8,
+        )
+        self.poll_title = self.field(
+            panel.t("Titre des sondages", "Poll title"), war.title, max_length=50
+        )
+        self.drop = self.field(
+            panel.t("Dropped si ❌ à moins de (ex. 2h)", "Dropped if ❌ less than (e.g. 2h)"),
+            format_duration(war.drop_window), max_length=16,
+        )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        try:
+            hours = parse_times(self.hours.value)
+            polls_time = parse_time(self.polls_time.value)
+            drop = parse_duration(self.drop.value)
+        except ValueError:
+            await send_error(interaction, self.panel.t(
+                "Heure ou durée invalide. Exemples : 20, 20h30, 23:35 ; 2h, 90m.",
+                "Invalid time or duration. Examples: 20, 20h30, 23:35; 2h, 90m.",
+            ))
+            return
+        settings = self.panel.settings
+        war = settings.war
+        war.hours, war.polls_time, war.drop_window = hours, polls_time, drop
+        war.title = self.poll_title.value.strip() or "War"
+        await self.panel.save(interaction, settings)
+
+
+class WarMissingModal(PanelModal):
+    """Message des joueurs manquants."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(panel, panel.t("War : joueurs manquants", "War: missing players"))
+        war = panel.settings.war
+        self.time = self.field(
+            panel.t("Heure (vide = désactivé)", "Time (empty = off)"),
+            war.missing_time or "", required=False, max_length=8,
+        )
+        self.team = self.field(panel.t("Joueurs par équipe", "Players per team"), str(war.team_size), max_length=2)
+        self.max = self.field(
+            panel.t("Manquants max pour être signalé", "Max missing to be reported"),
+            str(war.max_missing), max_length=2,
+        )
+        self.text = self.field(
+            panel.t("Message ({manquants} = la liste)", "Message ({manquants} = the list)"),
+            mentions_to_names(panel.guild, war.missing_text),
+            style=discord.TextStyle.paragraph, max_length=1500,
+        )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        try:
+            time_value = parse_time(self.time.value) if self.time.value.strip() else None
+            team, max_missing = int(self.team.value), int(self.max.value)
+            if team < 1 or max_missing < 1:
+                raise ValueError
+        except ValueError:
+            await send_error(interaction, self.panel.t(
+                "Heure ou nombre invalide.", "Invalid time or number.",
+            ))
+            return
+        settings = self.panel.settings
+        war = settings.war
+        war.missing_time, war.team_size, war.max_missing = time_value, team, max_missing
+        war.missing_text = resolve_mentions(self.panel.guild, self.text.value.strip()) or "{manquants}"
+        await self.panel.save(interaction, settings)
+
+
+class PurgeTimeModal(PanelModal):
+    """Heure du nettoyage."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(panel, panel.t("Nettoyage : heure", "Cleanup: time"))
+        self.time = self.field(
+            panel.t("Heure (ex. 23:30, vide = désactivé)", "Time (e.g. 23:30, empty = off)"),
+            panel.settings.purge.time or "", required=False, max_length=8,
+        )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        try:
+            value = parse_time(self.time.value) if self.time.value.strip() else None
+        except ValueError:
+            await send_error(interaction, self.panel.t("Heure invalide.", "Invalid time."))
+            return
+        settings = self.panel.settings
+        settings.purge.time = value
+        await self.panel.save(interaction, settings)

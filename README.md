@@ -1,8 +1,8 @@
 # Bot Toadette
 
-Bot Discord qui organise les events : il poste un sondage de dispo, puis ouvre un lobby privé où les joueurs dispo s'organisent en squads.
+Bot Discord qui organise les events : sondages de dispo SQ avec lobby privé, sondages quotidiens de war, rappels et nettoyage des salons.
 
-Il tourne dans 2 salons, sur 2 serveurs différents (`BOT_CHANNEL_IDS`). Chaque salon a son propre planning, ses sondages et ses lobbies.
+N'importe quel serveur peut l'ajouter. Chaque serveur règle ses propres salons, heures, messages et durées avec **/config** (panneau) ou les commandes slash. Tant que rien n'est réglé, le bot ne fait rien sur le serveur.
 
 ## Installation
 
@@ -21,104 +21,110 @@ Lancer le bot :
 python3 main.py
 ```
 
-## Déroulé
+Les réglages des serveurs sont gardés dans `data/toadette.db` (SQLite, créé au premier lancement). Avec Docker, `data/` est monté comme volume dans [compose.yaml](compose.yaml) : il survit aux mises à jour. Au tout premier lancement (base vide), les 2 serveurs d'origine sont pré-remplis avec leurs réglages d'avant ([bot/settings.py](bot/settings.py), `initial_settings`).
 
-1. **Planning** : `ap0_64` ou le salon d'annonces suivi `MK8DX 150cc Lounge #sq-schedule` poste, dans un des salons du bot, un message avec des lignes du type
+## Commandes
+
+Toutes répondent en privé (seul celui qui tape la commande voit la réponse), dans la langue de son Discord (français ou anglais).
+Les commandes de réglage sont réservées aux membres qui ont **Gérer le serveur**. Chaque serveur peut changer ça dans *Paramètres du serveur → Intégrations → Toadette*.
+
+| Commande | Rôle |
+| --- | --- |
+| `/help` | Ce que fait le bot et la liste des commandes (pour tout le monde) |
+| `/config` | Panneau : menu de section (Général, SQ, War, Nettoyage), choix des salons, boutons qui ouvrent des formulaires |
+| `/general fuseau` | Fuseau horaire du serveur (autocomplétion). Toutes les heures du serveur sont dans ce fuseau |
+| `/sq salon` `langue` `auteurs` `delais` `inscription` `ping-ajouter` `ping-retirer` `options` | Réglages SQ |
+| `/war salon` `langue` `titre` `horaires` `heure-sondages` `rappel-ajouter` `rappel-retirer` `manquants` `dropped` `bouton-copier` | Réglages war |
+| `/nettoyage ajouter` `retirer` `heure` | Salons vidés chaque jour |
+
+- Heures : `20`, `20h30`, `23:35`. Durées : `24h`, `1h30`, `90m`. `off` comme heure désactive.
+- Dans un message : `@Rôle` devient une vraie mention, `\n` un retour à la ligne (commandes). Dans le panneau, le formulaire accepte plusieurs lignes : chaque message commence par une ligne avec l'heure seule.
+- `/sq salon` ou `/war salon` sans salon désactive la section.
+- Désactivable aussi : le vidage du salon SQ à chaque planning et la suppression des pings (`/sq options`), le bouton Copier (`/war bouton-copier`), les lobbies (`/sq delais lobby:0`), le Dropped (`/war dropped 0`), le message des joueurs manquants (`/war manquants heure:off`). Dans `/config`, ce sont les boutons verts/gris de la dernière ligne.
+
+## SQ
+
+1. **Planning** : un des auteurs autorisés (`/sq auteurs`, par défaut le salon d'annonces suivi `MK8DX 150cc Lounge #sq-schedule`) poste dans le salon SQ un message avec des lignes du type
    `` `#12` **3v3:** <t:TIMESTAMP:F> - <t:TIMESTAMP:R> ``
 
-   - Tous les messages postés **avant** le planning sont supprimés (anciens sondages et pings compris), sauf les messages épinglés. Le planning lui-même reste.
-   - Le nouveau planning remplace le précédent **de ce salon** (l'autre serveur garde le sien).
-   - Les events passés sont ignorés. Un event dans moins de 24h a son sondage posté tout de suite.
+   - Tous les messages postés **avant** le planning sont supprimés (anciens sondages et pings compris), sauf les messages épinglés. Le planning lui-même reste. Désactivable (`/sq options vider-salon:False`) : les anciens sondages sont alors quand même supprimés après leur event.
+   - Les events passés sont ignorés. Un event plus proche que le délai du sondage a son sondage posté tout de suite.
    - Un autre message (« ok », etc.) ne déclenche rien.
 
-2. **H-24h : sondage** dans le salon, avec les réactions ✅ Can / ❓ Not sure / ❌ Can't.
+2. **Sondage** (24h avant par défaut) avec les réactions ✅ Can / ❓ Not sure / ❌ Can't.
    Un seul vote par joueur, et la liste des votants se met à jour en direct.
 
-3. **H-1h : lobby**. Un fil privé `… - #12 - Lobby` est créé avec tous les ✅, qui y sont pingés.
-   Les joueurs y discutent pour former leurs squads, puis les inscrivent sur le
-   [salon d'inscription](https://discord.com/channels/445404006177570829/772517883107475516)
-   (autre serveur), où un fil est créé pour chaque squad.
-
+3. **Lobby** (1h avant par défaut). Un fil privé `… - #12 - Lobby` est créé avec tous les ✅, qui y sont pingés. Si un lien d'inscription est réglé, le message explique comment inscrire les squads.
    Un joueur qui vote ✅ plus tard est ajouté au lobby, et celui qui retire son ✅ en est retiré.
 
-4. **H+4h : nettoyage**. Le lobby et le sondage sont supprimés.
+4. **Nettoyage** (4h après le début par défaut). Le lobby et le sondage sont supprimés.
 
-5. **Ping Lounge** : tous les jours à 9h et 16h (heure de Paris), le bot écrit `@Lounge` dans chacun de ses salons.
-   Si le serveur a un rôle `Lounge`, il est vraiment mentionné (notification). Sinon c'est du simple texte.
-   Le ping est supprimé dès qu'il n'y a plus aucun sondage au-dessus de lui.
+5. **Pings** (`/sq ping-ajouter`) : messages envoyés chaque jour à heure fixe dans le salon SQ. Chacun est supprimé dès qu'il n'y a plus aucun sondage au-dessus de lui (désactivable : `/sq options supprimer-pings:False`).
+   Tout message texte du bot dans le salon SQ compte comme un ping (les sondages sont des embeds).
 
-Rien n'est stocké sur disque : le bot relit ses salons chaque minute.
+La langue réglée (`/sq langue` : français, anglais ou les deux) est celle des messages des lobbies.
 
-- les prochains sondages viennent du **dernier planning** du salon ;
-- un sondage déjà publié (embed `… (ID: #12)`) n'est jamais reposté ;
-- les lobbies sont retrouvés par leur nom (`… - #12 - Lobby`).
-
-Un redémarrage ne fait donc rien perdre. Si un planning a été posté pendant que le bot était éteint, le salon est vidé au démarrage et les sondages dus sont publiés.
+L'état des SQ n'est pas stocké : le bot relit le salon chaque minute (dernier planning, sondages `… (ID: #12)`, lobbies retrouvés par leur nom). Si un planning a été posté pendant que le bot était éteint, le salon est vidé au démarrage (si le vidage est activé) et les sondages dus sont publiés.
 
 ## Wars
 
-Indépendant des SQ, dans les salons `WAR_CHANNELS` (un par serveur). Toutes les heures sont celles de Paris.
-
-- **23h35 : sondages** des wars du lendemain, de 20h, 21h, 22h et 23h. Chaque sondage affiche la date et l'heure converties à l'heure de chaque membre.
+- **Heure des sondages** (23h35 par défaut) : un sondage par horaire de war (20h, 21h, 22h, 23h par défaut) pour les 24h qui suivent. Chaque sondage affiche la date et l'heure converties à l'heure de chaque membre.
   Réactions : ✅ Can / ❕ Can sub / ❔ Not sure / ❌ Can't, un seul vote par joueur.
-  Un joueur ✅ ou ❕ qui passe à ❌ **à moins de 2h** de la war est affiché en **✖️ Dropped**.
-  S'il revote, il sort de Dropped.
-- **9h** : mention des rôles + « Oubliez pas de voter ».
-- **13h** : mention des rôles + « Oubliez pas de mettre vos dispos ».
-- **17h** : mention des rôles + une ligne `21:00 : +x` par war à qui il manque 1 à 3 joueurs pour être 6 (seuls les ✅ comptent).
-  Les wars complètes, ou à qui il en manque 4 ou plus, n'ont pas de ligne. Si aucune war n'a de ligne, le message n'est pas envoyé.
-- **23h30 : nettoyage** des salons `WAR_PURGE_CHANNEL_IDS` (messages épinglés conservés).
-- **23h40** : mention des rôles du salon.
+  Un joueur ✅ ou ❕ qui passe à ❌ **peu avant** la war (2h par défaut, `/war dropped`) est affiché en **✖️ Dropped**. S'il revote, il sort de Dropped.
+  Le bouton **Copier** envoie à celui qui clique la liste des noms (tous, puis par réponse), facile à copier. Désactivable (`/war bouton-copier`) : il disparaît aussi des sondages déjà postés.
+  La langue réglée (`/war langue`) est celle du bouton Copier et de ses messages. Les rappels sont envoyés tels qu'ils sont écrits.
+- **Rappels** (`/war rappel-ajouter`) : messages envoyés chaque jour à heure fixe.
+- **Joueurs manquants** (17h par défaut) : une ligne `21:00 : +x` par war à qui il manque 1 à 3 joueurs pour être 6 (valeurs par défaut, seuls les ✅ comptent), dans le message réglé (`{manquants}` = la liste). Si aucune war n'a de ligne, rien n'est envoyé.
 
-Si le bot démarre dans la journée, il poste les sondages manquants des wars pas encore commencées.
+Si le bot démarre en cours de journée, il poste les sondages manquants des wars pas encore commencées. Ils sont aussi postés dès qu'un réglage war change.
+
+## Nettoyage
+
+Chaque jour à l'heure réglée (23h30 par défaut), les salons choisis sont vidés (messages épinglés conservés).
+
+## Ajout sur un serveur
+
+Quand le bot est ajouté sur un serveur :
+
+- la personne qui l'a ajouté reçoit en privé un message de présentation (français et anglais) qui l'invite à taper `/config` ;
+- le salon `JOIN_LOG_CHANNEL_ID` ([bot/config.py](bot/config.py)) reçoit « X a ajouté Toadette sur le serveur Y ».
 
 ## Permissions Discord
 
 **Portail développeur → Bot** : activer **Message Content Intent**.
 
-**Portail développeur → OAuth2 / Bot → Permissions du bot** : cocher les cases ci-dessous (entier : `360777477312`).
+**Portail développeur → OAuth2 → URL Generator** : scopes `bot` et `applications.commands`, puis cocher les permissions ci-dessous (entier : `360777477312`).
 
 | Permission | Pourquoi |
 | --- | --- |
 | Voir les logs du serveur | Savoir qui a ajouté le bot, pour lui écrire en privé |
 | Voir les salons | Voir les messages et réactions |
-| Envoyer des messages | Poster les sondages |
+| Envoyer des messages | Poster les sondages et les rappels |
 | Créer des fils privés | Créer le lobby |
 | Envoyer des messages dans les fils | Écrire dans le lobby |
-| Gérer les messages | Retirer l'ancien vote quand un joueur change d'avis, vider le salon à chaque planning |
-| Gérer les fils | Supprimer le lobby à H+4h |
+| Gérer les messages | Retirer l'ancien vote, vider les salons |
+| Gérer les fils | Supprimer le lobby |
 | Intégrer des liens | Afficher l'embed du sondage |
 | Voir les anciens messages | Relire le planning et les sondages du salon |
-| Mentionner tout le monde | Pinger le rôle `@Lounge` s'il n'est pas mentionnable par tous |
-| Ajouter des réactions | Mettre ✅ ❓ ❌ |
-
-## Réglages
-
-Les réglages se trouvent dans [bot/config.py](bot/config.py) :
-
-| Variable | Défaut | Rôle |
-| --- | --- | --- |
-| `SECONDS_BEFORE` | 24h | Publication du sondage |
-| `HISTORY_LIMIT` | 200 | Messages relus pour retrouver le planning et les sondages |
-| `REMINDER_BEFORE` | 1h | Ouverture du lobby |
-| `THREADS_LIFETIME` | 4h | Suppression du lobby après le début de l'event |
-| `REGISTRATION_URL` | — | Lien du salon d'inscription des squads |
-| `BOT_CHANNEL_IDS` | 2 salons (un par serveur) | Seuls salons où le bot lit les plannings et écrit |
-| `LOUNGE_PING_TIMES` | 9h et 16h (Paris) | Heures du ping `@Lounge` |
-| `LOUNGE_ROLE_NAME` | `@Lounge` | Nom du rôle pingé |
-| `PLANNING_AUTHORS` | `ap0_64`, `MK8DX 150cc Lounge #sq-schedule` | Comptes autorisés à poster un planning |
+| Mentionner tout le monde | Pinger des rôles qui ne sont pas mentionnables par tous |
+| Ajouter des réactions | Mettre les réactions des sondages |
 
 ## Organisation du code
 
 | Fichier | Rôle |
 | --- | --- |
 | [main.py](main.py) | Point d'entrée (lance `python -m bot` avec le Python du venv) |
-| [bot/\_\_main\_\_.py](bot/__main__.py) | Charge le token et démarre le client |
-| [bot/config.py](bot/config.py) | Réglages |
-| [bot/client.py](bot/client.py) | Client Discord partagé |
-| [bot/state.py](bot/state.py) | Relecture de l'état sur Discord (planning, sondages, lobbies) |
-| [bot/polls.py](bot/polls.py) | Sondages : embed, votes, création |
+| [bot/\_\_main\_\_.py](bot/__main__.py) | Charge le token, ouvre la base et démarre le client |
+| [bot/config.py](bot/config.py) | Constantes communes à tous les serveurs |
+| [bot/settings.py](bot/settings.py) | Réglages de chaque serveur (SQLite) et réglages d'origine |
+| [bot/commands.py](bot/commands.py) | Commandes slash (`/help`, `/config`, `/sq`, `/war`…) |
+| [bot/panel.py](bot/panel.py) | Panneau `/config` : menus et formulaires |
+| [bot/client.py](bot/client.py) | Client Discord et arbre des commandes partagés |
+| [bot/state.py](bot/state.py) | Relecture de l'état sur Discord (planning, sondages, lobbies, pings) |
+| [bot/polls.py](bot/polls.py) | Sondages SQ : embed, votes, création |
 | [bot/lobby.py](bot/lobby.py) | Lobby : création, synchro des votes, suppression |
-| [bot/scheduler.py](bot/scheduler.py) | Boucles de fond (H-24h, H-1h, H+4h, ping Lounge) |
-| [bot/war.py](bot/war.py) | Wars : sondages quotidiens, rappels, nettoyage de 23h30 |
-| [bot/events.py](bot/events.py) | Handlers Discord (planning, purge du salon, réactions) |
+| [bot/scheduler.py](bot/scheduler.py) | Boucles de fond : SQ chaque minute, messages programmés de chaque serveur |
+| [bot/war.py](bot/war.py) | Wars : sondages, votes, bouton Copier, joueurs manquants, nettoyage |
+| [bot/text.py](bot/text.py) | Langues, mentions de rôles, envoi des messages programmés |
+| [bot/timeutil.py](bot/timeutil.py) | Heures, durées et fuseaux horaires |
+| [bot/events.py](bot/events.py) | Handlers Discord (démarrage, ajout sur un serveur, planning, réactions) |

@@ -1,40 +1,29 @@
-"""Wars : sondages quotidiens de 20h à 23h, rappels et nettoyage du soir.
+"""Wars : sondages quotidiens, votes, bouton Copier, joueurs manquants et nettoyage.
 
-Comme pour les SQ, rien n'est stocké sur disque : les sondages sont retrouvés
-dans les salons et les votes relus depuis les réactions.
+Salons, heures, messages et durées viennent des réglages du serveur (settings.py).
+Comme pour les SQ, les sondages sont retrouvés dans les salons et les votes relus
+depuis les réactions : rien d'autre n'est stocké.
 """
 import datetime
 import re
 import time
 
 import discord
-from discord.ext import tasks
 
 from .client import client
 from .config import (
-    PARIS,
     WAR_CAN_EMOJIS,
     WAR_CANT_EMOJI,
-    WAR_CHANNELS,
     WAR_COLOR,
-    WAR_DROP_WINDOW,
     WAR_DROPPED,
-    WAR_ENGLISH_CHANNEL_IDS,
-    WAR_HOURS,
-    WAR_MAX_MISSING,
-    WAR_MISSING_TIME,
     WAR_OPTIONS,
     WAR_PLAYER_EMOJI,
-    WAR_POLLS_TIME,
-    WAR_PURGE_CHANNEL_IDS,
-    WAR_PURGE_TIME,
-    WAR_REMINDERS,
-    WAR_REMINDERS_EN,
-    WAR_TEAM_SIZE,
-    WAR_TITLE,
 )
 from .polls import resolve_channel
-from .state import channel_lock
+from .settings import GuildSettings, get_settings
+from .state import channel_lock, poll_event
+from .text import send_text, tr
+from .timeutil import at_time, zone
 
 WAR_TIME_PATTERN = re.compile(r"<t:(\d+):F>")
 DROPPED_EMOJI, DROPPED_LABEL = WAR_DROPPED
@@ -48,15 +37,13 @@ war_votes: dict[int, Votes] = {}
 # --- Sondages -----------------------------------------------------------------
 
 def war_timestamp(message: discord.Message) -> int | None:
-    """Heure d'une war si le message est un de nos sondages, sinon None."""
+    """Heure d'une war si le message est un de nos sondages de war, sinon None."""
     if message.author != client.user or not message.embeds:
         return None
-    embed = message.embeds[0]
-    match = WAR_TIME_PATTERN.search(embed.description or "")
-    # "War 20" (ou "War" pour les anciens sondages)
-    if (embed.title or "").split(" ")[0] != WAR_TITLE or not match:
-        return None
-    return int(match.group(1))
+    if poll_event(message) is not None:
+        return None  # Sondage SQ
+    match = WAR_TIME_PATTERN.search(message.embeds[0].description or "")
+    return int(match.group(1)) if match else None
 
 
 def build_description(timestamp: int, votes: Votes | None = None) -> str:
@@ -76,15 +63,24 @@ def empty_votes() -> Votes:
     return {emoji: {} for emoji in [*VOTE_EMOJIS, DROPPED_EMOJI]}
 
 
-async def create_war_poll(channel: discord.TextChannel, timestamp: int) -> None:
+def poll_title(settings: GuildSettings, timestamp: int) -> str:
+    """ "War 20" (ou "War 20:30"), à l'heure du serveur."""
+    when = datetime.datetime.fromtimestamp(timestamp, zone(settings.timezone))
+    hour = f"{when.hour}" if when.minute == 0 else f"{when.hour}:{when.minute:02d}"
+    return f"{settings.war.title} {hour}"
+
+
+async def create_war_poll(
+    channel: discord.TextChannel, settings: GuildSettings, timestamp: int
+) -> None:
     """Poste le sondage d'une war et ses réactions."""
-    hour = datetime.datetime.fromtimestamp(timestamp, PARIS).hour
     embed = discord.Embed(
-        title=f"{WAR_TITLE} {hour}",
+        title=poll_title(settings, timestamp),
         description=build_description(timestamp),
         color=WAR_COLOR,
     )
-    message = await channel.send(embed=embed, view=WarPollView(channel.id))
+    view = WarPollView(settings.war.language) if settings.war.copy_button else discord.utils.MISSING
+    message = await channel.send(embed=embed, view=view)
     war_votes[message.id] = empty_votes()
     for emoji in VOTE_EMOJIS:
         await message.add_reaction(emoji)
@@ -100,33 +96,43 @@ async def find_war_polls(channel: discord.TextChannel) -> dict[int, discord.Mess
     return polls
 
 
-def today_wars() -> list[int]:
-    """Timestamps des wars du jour (heure de Paris), ou du lendemain à partir de 23h35."""
-    now = datetime.datetime.now(PARIS)
-    day = now.date()
-    if now.time() >= WAR_POLLS_TIME.replace(tzinfo=None):
-        day += datetime.timedelta(days=1)
-    return [
-        int(datetime.datetime.combine(day, datetime.time(hour), PARIS).timestamp())
-        for hour in WAR_HOURS
-    ]
+def current_wars(settings: GuildSettings) -> list[int]:
+    """Timestamps des wars du cycle en cours.
+
+    Un cycle commence à l'heure des sondages (ex. 23h35) et couvre les 24h
+    suivantes : ce sont les wars dont les sondages ont été postés à cette heure.
+    """
+    tz = zone(settings.timezone)
+    now = datetime.datetime.now(tz)
+    polls_at = at_time(now.date(), settings.war.polls_time, tz)
+    if polls_at > now:
+        polls_at = at_time(now.date() - datetime.timedelta(days=1), settings.war.polls_time, tz)
+    stamps = []
+    for hhmm in settings.war.hours:
+        war = at_time(polls_at.date(), hhmm, tz)
+        if war <= polls_at:
+            war = at_time(polls_at.date() + datetime.timedelta(days=1), hhmm, tz)
+        stamps.append(int(war.timestamp()))
+    return sorted(stamps)
 
 
-async def post_war_polls() -> None:
-    """Poste les sondages du jour qui manquent (wars pas encore commencées)."""
+async def post_war_polls(settings: GuildSettings) -> None:
+    """Poste les sondages du cycle qui manquent (wars pas encore commencées)."""
+    channel_id = settings.war.channel_id
+    if channel_id is None:
+        return
+    channel = await resolve_channel(channel_id)
+    if not isinstance(channel, discord.TextChannel):
+        return
     now = time.time()
-    for channel_id in WAR_CHANNELS:
-        channel = await resolve_channel(channel_id)
-        if not isinstance(channel, discord.TextChannel):
-            continue
-        async with channel_lock(channel_id):
-            try:
-                existing = await find_war_polls(channel)
-                for timestamp in today_wars():
-                    if timestamp > now and timestamp not in existing:
-                        await create_war_poll(channel, timestamp)
-            except discord.HTTPException as e:
-                print(f"Impossible de poster les sondages de war ({channel_id}) : {e}")
+    async with channel_lock(channel_id):
+        try:
+            existing = await find_war_polls(channel)
+            for timestamp in current_wars(settings):
+                if timestamp > now and timestamp not in existing:
+                    await create_war_poll(channel, settings, timestamp)
+        except discord.HTTPException as e:
+            print(f"Impossible de poster les sondages de war ({channel_id}) : {e}")
 
 
 # --- Votes --------------------------------------------------------------------
@@ -165,18 +171,21 @@ async def hydrate_war_votes(message: discord.Message) -> Votes:
     return votes
 
 
-async def render_war_poll(message: discord.Message, timestamp: int, votes: Votes) -> None:
-    """Met à jour l'embed si les votes affichés ont changé (et ajoute le bouton Copier)."""
+async def render_war_poll(
+    message: discord.Message, settings: GuildSettings, timestamp: int, votes: Votes
+) -> None:
+    """Met à jour l'embed si les votes ont changé, et ajoute ou retire le bouton Copier."""
     embed = message.embeds[0]
     description = build_description(timestamp, votes)
-    if description != embed.description or not message.components:
+    copy = settings.war.copy_button
+    if description != embed.description or bool(message.components) != copy:
         await message.edit(
             embed=discord.Embed(
                 title=embed.title,
                 description=description,
                 color=embed.color,
             ),
-            view=WarPollView(message.channel.id),
+            view=WarPollView(settings.war.language) if copy else None,
         )
 
 
@@ -199,8 +208,10 @@ async def fetch_war_poll(
     return message, timestamp
 
 
-async def on_war_reaction_add(payload: discord.RawReactionActionEvent) -> None:
-    """Un seul vote par joueur. Can/Can sub -> Can't à moins de 2h : Dropped."""
+async def on_war_reaction_add(
+    payload: discord.RawReactionActionEvent, settings: GuildSettings
+) -> None:
+    """Un seul vote par joueur. Can/Can sub -> Can't peu avant la war : Dropped."""
     found = await fetch_war_poll(payload)
     if found is None:
         return
@@ -229,7 +240,7 @@ async def on_war_reaction_add(payload: discord.RawReactionActionEvent) -> None:
                 except discord.HTTPException:
                     pass
 
-        late = time.time() >= timestamp - WAR_DROP_WINDOW
+        late = time.time() >= timestamp - settings.war.drop_window * 60
         if emoji == WAR_CANT_EMOJI and (was_dropped or (was_in and late)):
             votes[WAR_CANT_EMOJI].pop(user_id, None)
             votes[DROPPED_EMOJI][user_id] = name
@@ -242,10 +253,12 @@ async def on_war_reaction_add(payload: discord.RawReactionActionEvent) -> None:
                 changed = True
 
         if changed:
-            await render_war_poll(message, timestamp, votes)
+            await render_war_poll(message, settings, timestamp, votes)
 
 
-async def on_war_reaction_remove(payload: discord.RawReactionActionEvent) -> None:
+async def on_war_reaction_remove(
+    payload: discord.RawReactionActionEvent, settings: GuildSettings
+) -> None:
     """Retire le vote du joueur (un ❌ retiré sort aussi de Dropped)."""
     found = await fetch_war_poll(payload)
     if found is None:
@@ -263,7 +276,7 @@ async def on_war_reaction_remove(payload: discord.RawReactionActionEvent) -> Non
         if emoji == WAR_CANT_EMOJI and votes[DROPPED_EMOJI].pop(payload.user_id, None):
             changed = True
         if changed:
-            await render_war_poll(message, timestamp, votes)
+            await render_war_poll(message, settings, timestamp, votes)
 
 
 # --- Bouton Copier -----------------------------------------------------------
@@ -271,10 +284,10 @@ async def on_war_reaction_remove(payload: discord.RawReactionActionEvent) -> Non
 class WarPollView(discord.ui.View):
     """Bouton sous les sondages de war. Persistant : marche après un redémarrage."""
 
-    def __init__(self, channel_id: int | None = None) -> None:
+    def __init__(self, language: str = "fr") -> None:
         super().__init__(timeout=None)
         # Le libellé ne sert qu'à l'affichage : le clic est reconnu par custom_id
-        self.copy_names.label = bilingual(channel_id, "Copier", "Copy")
+        self.copy_names.label = tr(language, "Copier", "Copy")
 
     @discord.ui.button(
         label="Copier",
@@ -288,17 +301,23 @@ class WarPollView(discord.ui.View):
         await send_war_names(interaction)
 
 
-def bilingual(channel_id: int | None, french: str, english: str) -> str:
-    """Français, suivi de l'anglais dans les salons concernés."""
-    if channel_id in WAR_ENGLISH_CHANNEL_IDS:
-        return f"{french} / {english}"
-    return french
-
-
 async def send_war_names(interaction: discord.Interaction) -> None:
     """Un message avec tous les votants, puis un par catégorie : chacun se copie d'un coup."""
     channel = interaction.channel
-    if interaction.message is None or not isinstance(channel, discord.TextChannel):
+    if (
+        interaction.message is None
+        or interaction.guild_id is None
+        or not isinstance(channel, discord.TextChannel)
+    ):
+        return
+    settings = get_settings(interaction.guild_id)
+    language = settings.war.language
+    if not settings.war.copy_button:
+        # Ancien bouton resté sur un sondage : il disparaîtra au prochain vote
+        await interaction.response.send_message(
+            tr(language, "Le bouton Copier est désactivé.", "The Copy button is turned off."),
+            ephemeral=True,
+        )
         return
     await interaction.response.defer(ephemeral=True, thinking=True)
 
@@ -307,15 +326,14 @@ async def send_war_names(interaction: discord.Interaction) -> None:
             message = await channel.fetch_message(interaction.message.id)
         except discord.HTTPException:
             await interaction.followup.send(
-                bilingual(channel.id, "Sondage introuvable.", "Poll not found."),
-                ephemeral=True,
+                tr(language, "Sondage introuvable.", "Poll not found."), ephemeral=True
             )
             return
         timestamp = war_timestamp(message)
         if timestamp is None:
             return
         votes = await hydrate_war_votes(message)
-        await render_war_poll(message, timestamp, votes)
+        await render_war_poll(message, settings, timestamp, votes)
 
     categories = [
         (f"{emoji} {label}", list(votes[emoji].values()))
@@ -324,14 +342,14 @@ async def send_war_names(interaction: discord.Interaction) -> None:
     ]
     if not categories:
         await interaction.followup.send(
-            bilingual(channel.id, "Personne n'a encore répondu.", "Nobody has answered yet."),
+            tr(language, "Personne n'a encore répondu.", "Nobody has answered yet."),
             ephemeral=True,
         )
         return
 
     # Le texte copiable est dans le contenu, le titre de la catégorie dans l'embed
     everyone = [name for _, names in categories for name in names]
-    for title, names in [(bilingual(channel.id, "Tous", "All"), everyone), *categories]:
+    for title, names in [(tr(language, "Tous", "All"), everyone), *categories]:
         await interaction.followup.send(
             ", ".join(names),
             embed=discord.Embed(title=f"{title} ({len(names)})", color=WAR_COLOR),
@@ -339,87 +357,69 @@ async def send_war_names(interaction: discord.Interaction) -> None:
         )
 
 
-# --- Messages programmés ------------------------------------------------------
-
-def role_mentions(channel_id: int) -> str:
-    """Mentions des rôles du salon."""
-    return " ".join(f"<@&{role_id}>" for role_id in WAR_CHANNELS[channel_id])
-
-
-async def send_to_war_channel(channel_id: int, content: str) -> None:
-    """Envoie un message en autorisant les mentions de rôles."""
+async def refresh_copy_buttons(settings: GuildSettings) -> None:
+    """Ajoute ou retire le bouton Copier des sondages déjà postés, selon le réglage."""
+    channel_id = settings.war.channel_id
+    if channel_id is None:
+        return
     channel = await resolve_channel(channel_id)
     if not isinstance(channel, discord.TextChannel):
         return
-    try:
-        await channel.send(content, allowed_mentions=discord.AllowedMentions(roles=True))
-    except discord.HTTPException as e:
-        print(f"Impossible d'envoyer le rappel de war ({channel_id}) : {e}")
+    async with channel_lock(channel_id):
+        try:
+            for timestamp, message in (await find_war_polls(channel)).items():
+                if bool(message.components) != settings.war.copy_button:
+                    votes = await hydrate_war_votes(message)
+                    await render_war_poll(message, settings, timestamp, votes)
+        except discord.HTTPException as e:
+            print(f"Impossible de mettre à jour les boutons Copier ({channel_id}) : {e}")
 
 
-async def missing_lines(channel_id: int) -> list[str]:
-    """Lignes « 21:00 : +x » des wars du jour à qui il manque 1 à 3 joueurs."""
-    channel = await resolve_channel(channel_id)
+# --- Joueurs manquants et nettoyage -------------------------------------------
+
+async def missing_lines(settings: GuildSettings) -> list[str]:
+    """Lignes « 21:00 : +x » des wars du cycle à qui il manque 1 à max_missing joueurs."""
+    war = settings.war
+    if war.channel_id is None:
+        return []
+    channel = await resolve_channel(war.channel_id)
     if not isinstance(channel, discord.TextChannel):
         return []
     lines = []
-    async with channel_lock(channel_id):
+    async with channel_lock(war.channel_id):
         polls = await find_war_polls(channel)
-        for timestamp in today_wars():
+        for timestamp in current_wars(settings):
             message = polls.get(timestamp)
             if message is None:
                 continue
             votes = await hydrate_war_votes(message)
-            available = len(votes[WAR_PLAYER_EMOJI])
-            missing = WAR_TEAM_SIZE - available
-            if 0 < missing <= WAR_MAX_MISSING:
+            missing = war.team_size - len(votes[WAR_PLAYER_EMOJI])
+            if 0 < missing <= war.max_missing:
                 lines.append(f"<t:{timestamp}:t> : +{missing}")
     return lines
 
 
-@tasks.loop(time=WAR_POLLS_TIME)
-async def war_polls_loop() -> None:
-    """23h35 : sondages des wars du lendemain (20h, 21h, 22h et 23h)."""
-    await post_war_polls()
+async def send_missing(settings: GuildSettings) -> None:
+    """Message des joueurs manquants (rien si aucune war n'est à 1-max_missing près)."""
+    war = settings.war
+    try:
+        lines = await missing_lines(settings)
+    except discord.HTTPException as e:
+        print(f"Impossible de compter les dispos de war ({war.channel_id}) : {e}")
+        return
+    if not lines or war.channel_id is None:
+        return
+    missing = "\n".join(lines)
+    if "{manquants}" in war.missing_text:
+        text = war.missing_text.replace("{manquants}", missing)
+    else:
+        text = f"{missing}\n{war.missing_text}"
+    await send_text(war.channel_id, text)
 
 
-@tasks.loop(time=list(WAR_REMINDERS))
-async def war_reminders_loop() -> None:
-    """23h40, 9h, 13h : texte du rappel (français, puis anglais si besoin), puis mention des rôles."""
-    now = datetime.datetime.now(PARIS)
-    # Rappel le plus proche de l'heure actuelle
-    reminder = min(
-        WAR_REMINDERS,
-        key=lambda t: abs((t.hour * 60 + t.minute) - (now.hour * 60 + now.minute)),
-    )
-    text = WAR_REMINDERS[reminder]
-    for channel_id in WAR_CHANNELS:
-        lines = [text] if text else []
-        if text and channel_id in WAR_ENGLISH_CHANNEL_IDS:
-            lines.append(WAR_REMINDERS_EN[text])
-        lines.append(role_mentions(channel_id))
-        await send_to_war_channel(channel_id, "\n".join(lines))
-
-
-@tasks.loop(time=WAR_MISSING_TIME)
-async def war_missing_loop() -> None:
-    """17h : combien il manque de joueurs par war (rien si personne n'est à 1-3 près)."""
-    for channel_id in WAR_CHANNELS:
-        try:
-            lines = await missing_lines(channel_id)
-        except discord.HTTPException as e:
-            print(f"Impossible de compter les dispos de war ({channel_id}) : {e}")
-            continue
-        if lines:
-            await send_to_war_channel(
-                channel_id, "\n".join([*lines, role_mentions(channel_id)])
-            )
-
-
-@tasks.loop(time=WAR_PURGE_TIME)
-async def war_purge_loop() -> None:
-    """23h30 : vide les salons, sauf les messages épinglés."""
-    for channel_id in WAR_PURGE_CHANNEL_IDS:
+async def purge_channels(settings: GuildSettings) -> None:
+    """Vide les salons à nettoyer, sauf les messages épinglés."""
+    for channel_id in settings.purge.channel_ids:
         channel = await resolve_channel(channel_id)
         if not isinstance(channel, discord.TextChannel):
             continue
@@ -431,11 +431,3 @@ async def war_purge_loop() -> None:
                 continue
         for message in deleted:
             war_votes.pop(message.id, None)
-
-
-def start_war_loops() -> None:
-    """Démarre les boucles des wars (une seule fois) et écoute le bouton Copier."""
-    client.add_view(WarPollView())
-    for loop in (war_polls_loop, war_reminders_loop, war_missing_loop, war_purge_loop):
-        if not loop.is_running():
-            loop.start()

@@ -10,13 +10,7 @@ from dataclasses import dataclass
 import discord
 
 from .client import client
-from .config import (
-    HISTORY_LIMIT,
-    LOUNGE_ROLE_NAME,
-    PLANNING_AUTHORS,
-    POLL_LINE_PATTERN,
-    REMINDER_BEFORE,
-)
+from .config import HISTORY_LIMIT, POLL_LINE_PATTERN
 
 POLL_TITLE_PATTERN = re.compile(r"^(.*) \(ID: #(\d+)\)$")
 POLL_TIME_PATTERN = re.compile(r"<t:(\d+):F>")
@@ -42,9 +36,12 @@ def channel_lock(channel_id: int) -> asyncio.Lock:
     return _locks.setdefault(channel_id, asyncio.Lock())
 
 
-def planning_events(message: discord.Message) -> list[Event]:
-    """Events d'un message de planning (liste vide si ce n'en est pas un)."""
-    if message.author.name not in PLANNING_AUTHORS:
+def planning_events(message: discord.Message, authors: list[str]) -> list[Event]:
+    """Events d'un message de planning (liste vide si ce n'en est pas un).
+
+    authors : noms d'utilisateur (pas les pseudos) autorisés à poster un planning.
+    """
+    if message.author.name not in authors:
         return []
     return [
         Event(event_id, format_type, int(timestamp))
@@ -64,14 +61,13 @@ def poll_event(message: discord.Message) -> Event | None:
     return Event(title.group(2), title.group(1), int(when.group(1)))
 
 
-def is_lounge_ping(message: discord.Message) -> bool:
-    """Ping Lounge envoyé par le bot (vraie mention ou simple texte "@Lounge")."""
-    if message.author != client.user or message.embeds:
-        return False
-    if message.content == f"@{LOUNGE_ROLE_NAME}":
-        return True
-    roles = message.role_mentions
-    return len(roles) == 1 and roles[0].name == LOUNGE_ROLE_NAME and message.content == roles[0].mention
+def is_ping(message: discord.Message) -> bool:
+    """Ping programmé : seul message texte du bot dans le salon SQ (les sondages sont des embeds)."""
+    return (
+        message.author == client.user
+        and not message.embeds
+        and message.type == discord.MessageType.default
+    )
 
 
 @dataclass
@@ -79,25 +75,33 @@ class ChannelState:
     """Ce que le bot retrouve dans un salon depuis le dernier planning."""
     planning: discord.Message | None
     polls: dict[str, tuple[discord.Message, Event]]  # par event_id
-    pings: list[discord.Message]  # pings Lounge
+    pings: list[discord.Message]  # pings programmés
 
 
-async def read_channel(channel: discord.TextChannel) -> ChannelState:
-    """Retourne le dernier planning du salon, puis les sondages et pings Lounge publiés depuis.
+async def read_channel(
+    channel: discord.TextChannel, authors: list[str], cleared: bool = True
+) -> ChannelState:
+    """Retourne le dernier planning du salon, et les sondages et pings du salon.
 
-    Ce qui précède le planning est obsolète : le salon est vidé à chaque planning.
+    cleared : le salon est vidé à chaque planning, donc ce qui le précède est
+    obsolète et la lecture s'arrête au planning. Sinon, les sondages plus anciens
+    sont aussi relus, pour être supprimés après leur event.
     """
+    planning: discord.Message | None = None
     polls: dict[str, tuple[discord.Message, Event]] = {}
     pings: list[discord.Message] = []
     async for message in channel.history(limit=HISTORY_LIMIT):
-        if planning_events(message):
-            return ChannelState(message, polls, pings)
+        if planning_events(message, authors):
+            if cleared:
+                return ChannelState(message, polls, pings)
+            planning = planning or message
+            continue
         event = poll_event(message)
         if event:
             polls.setdefault(event.event_id, (message, event))
-        elif is_lounge_ping(message):
+        elif is_ping(message):
             pings.append(message)
-    return ChannelState(None, polls, pings)
+    return ChannelState(planning, polls, pings)
 
 
 async def find_lobbies(
@@ -121,8 +125,11 @@ async def find_lobbies(
     return lobbies
 
 
-async def lobby_timestamp(thread: discord.Thread) -> int | None:
-    """Heure de l'event d'un lobby, lue dans le message d'accueil du bot."""
+async def lobby_timestamp(thread: discord.Thread, lobby_before: int) -> int | None:
+    """Heure de l'event d'un lobby, lue dans le message d'accueil du bot.
+
+    lobby_before : secondes entre l'ouverture du lobby et l'event (si l'accueil est introuvable).
+    """
     if thread.id in _lobby_timestamps:
         return _lobby_timestamps[thread.id]
 
@@ -135,9 +142,9 @@ async def lobby_timestamp(thread: discord.Thread) -> int | None:
                 break
     except discord.HTTPException:
         pass
-    # Message d'accueil introuvable : le lobby est normalement ouvert à H-1
+    # Message d'accueil introuvable : le lobby a normalement été ouvert lobby_before avant
     if timestamp is None and thread.created_at:
-        timestamp = int(thread.created_at.timestamp()) + REMINDER_BEFORE
+        timestamp = int(thread.created_at.timestamp()) + lobby_before
     if timestamp is not None:
         _lobby_timestamps[thread.id] = timestamp
     return timestamp

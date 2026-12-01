@@ -1,0 +1,204 @@
+"""Réglages de chaque serveur, gardés dans une base SQLite.
+
+Une ligne par serveur : son id et ses réglages en JSON. Tout est chargé en mémoire
+au démarrage, et chaque modification est écrite tout de suite dans la base.
+"""
+import json
+import os
+import sqlite3
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+from typing import Any
+
+DB_PATH = Path(os.getenv("TOADETTE_DB", "data/toadette.db"))
+
+LANGUAGES = {"fr": "Français", "en": "English", "fr_en": "Français + English"}
+DEFAULT_PLANNING_AUTHOR = "MK8DX 150cc Lounge #sq-schedule"
+
+
+@dataclass
+class Reminder:
+    """Message envoyé tous les jours à une heure donnée (heure du serveur)."""
+    time: str  # "HH:MM"
+    text: str  # Peut contenir des mentions (@Rôle ou <@&id>) et plusieurs lignes
+
+
+@dataclass
+class SQSettings:
+    """SQ : sondages tirés du planning, lobbies et pings."""
+    channel_id: int | None = None
+    language: str = "fr"  # Clé de LANGUAGES : messages des lobbies
+    planning_authors: list[str] = field(default_factory=lambda: [DEFAULT_PLANNING_AUTHOR])
+    poll_before: int = 24 * 60  # minutes avant l'event : publication du sondage
+    lobby_before: int = 60  # minutes avant l'event : ouverture du lobby
+    cleanup_after: int = 4 * 60  # minutes après le début : suppression du lobby et du sondage
+    registration_url: str = ""
+    pings: list[Reminder] = field(default_factory=list)
+    clear_on_planning: bool = True  # Un nouveau planning vide le salon
+    delete_pings: bool = True  # Ping supprimé quand plus aucun sondage n'est au-dessus
+
+
+@dataclass
+class WarSettings:
+    """Wars : sondages quotidiens, rappels et joueurs manquants."""
+    channel_id: int | None = None
+    language: str = "fr"  # Clé de LANGUAGES : bouton Copier et ses messages
+    title: str = "War"
+    hours: list[str] = field(default_factory=lambda: ["20:00", "21:00", "22:00", "23:00"])
+    polls_time: str = "23:35"  # Sondages des wars des 24h suivantes
+    reminders: list[Reminder] = field(default_factory=lambda: [
+        Reminder("09:00", "Oubliez pas de voter"),
+        Reminder("13:00", "Oubliez pas de mettre vos dispos"),
+    ])
+    drop_window: int = 120  # minutes : Can/Can sub -> Can't plus tard = Dropped
+    missing_time: str | None = "17:00"  # None : pas de message des joueurs manquants
+    team_size: int = 6
+    max_missing: int = 3
+    missing_text: str = "{manquants}"
+    copy_button: bool = True  # Bouton Copier sous les sondages
+
+
+@dataclass
+class PurgeSettings:
+    """Nettoyage quotidien de salons (messages épinglés conservés)."""
+    channel_ids: list[int] = field(default_factory=list)
+    time: str | None = "23:30"  # None : pas de nettoyage
+
+
+@dataclass
+class GuildSettings:
+    """Tous les réglages d'un serveur."""
+    guild_id: int
+    timezone: str = "Europe/Paris"
+    sq: SQSettings = field(default_factory=SQSettings)
+    war: WarSettings = field(default_factory=WarSettings)
+    purge: PurgeSettings = field(default_factory=PurgeSettings)
+
+
+def _build(cls, data: dict[str, Any]):
+    """Instancie la dataclass en ignorant les clés inconnues (anciennes versions)."""
+    known = {f.name for f in fields(cls)}
+    return cls(**{k: v for k, v in data.items() if k in known})
+
+
+def _reminder(data: dict[str, Any] | Reminder) -> Reminder:
+    """Message relu du JSON (déjà un Reminder si c'est la valeur par défaut)."""
+    return data if isinstance(data, Reminder) else _build(Reminder, data)
+
+
+def from_dict(data: dict[str, Any]) -> GuildSettings:
+    """Réglages relus depuis le JSON de la base (les champs absents prennent leur défaut)."""
+    sq = _build(SQSettings, data.get("sq", {}))
+    sq.pings = [_reminder(r) for r in sq.pings]
+    war = _build(WarSettings, data.get("war", {}))
+    war.reminders = [_reminder(r) for r in war.reminders]
+    return GuildSettings(
+        guild_id=data["guild_id"],
+        timezone=data.get("timezone", "Europe/Paris"),
+        sq=sq,
+        war=war,
+        purge=_build(PurgeSettings, data.get("purge", {})),
+    )
+
+
+# --- Base de données ----------------------------------------------------------
+
+_cache: dict[int, GuildSettings] = {}
+_db: sqlite3.Connection | None = None
+
+
+def init_db() -> None:
+    """Ouvre la base, la crée si besoin (avec les réglages d'origine) et charge tout."""
+    global _db  # pylint: disable=global-statement
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    _db = sqlite3.connect(DB_PATH)
+    _db.execute("CREATE TABLE IF NOT EXISTS guilds (guild_id INTEGER PRIMARY KEY, data TEXT NOT NULL)")
+    _db.commit()
+
+    rows = _db.execute("SELECT data FROM guilds").fetchall()
+    if not rows:
+        for settings in initial_settings():
+            save_settings(settings)
+        return
+    for (data,) in rows:
+        settings = from_dict(json.loads(data))
+        _cache[settings.guild_id] = settings
+
+
+def get_settings(guild_id: int) -> GuildSettings:
+    """Réglages du serveur (par défaut s'il n'a encore rien réglé, sans les enregistrer)."""
+    if guild_id not in _cache:
+        _cache[guild_id] = GuildSettings(guild_id)
+    return _cache[guild_id]
+
+
+def all_settings() -> list[GuildSettings]:
+    """Réglages de tous les serveurs connus."""
+    return list(_cache.values())
+
+
+def save_settings(settings: GuildSettings) -> None:
+    """Enregistre les réglages du serveur."""
+    _cache[settings.guild_id] = settings
+    if _db is None:
+        raise RuntimeError("init_db() n'a pas été appelé")
+    _db.execute(
+        "INSERT INTO guilds (guild_id, data) VALUES (?, ?) "
+        "ON CONFLICT(guild_id) DO UPDATE SET data = excluded.data",
+        (settings.guild_id, json.dumps(asdict(settings), ensure_ascii=False)),
+    )
+    _db.commit()
+
+
+# --- Réglages d'origine -------------------------------------------------------
+
+def initial_settings() -> list[GuildSettings]:
+    """Les 2 serveurs configurés avant les réglages par serveur, repris tels quels."""
+    lounge_pings = [Reminder("09:00", "@Lounge"), Reminder("16:00", "@Lounge")]
+    authors = ["ap0_64", DEFAULT_PLANNING_AUTHOR]
+    registration = "https://discord.com/channels/445404006177570829/772517883107475516"
+
+    def war(channel_id: int, roles: str, english: bool) -> WarSettings:
+        vote = "Oubliez pas de voter" + ("\nDon't forget to vote" if english else "")
+        dispo = "Oubliez pas de mettre vos dispos" + (
+            "\nDon't forget to set your availability" if english else ""
+        )
+        return WarSettings(
+            channel_id=channel_id,
+            language="fr_en" if english else "fr",
+            reminders=[
+                Reminder("23:40", roles),
+                Reminder("09:00", f"{vote}\n{roles}"),
+                Reminder("13:00", f"{dispo}\n{roles}"),
+            ],
+            missing_text=f"{{manquants}}\n{roles}",
+        )
+
+    return [
+        GuildSettings(
+            guild_id=1374645694618665060,
+            sq=SQSettings(
+                channel_id=1553710725241765889,
+                planning_authors=authors,
+                registration_url=registration,
+                pings=lounge_pings,
+            ),
+            war=war(1378729909224210538, "<@&1374702249531543553> <@&1374688737111310367>", True),
+            purge=PurgeSettings(
+                channel_ids=[1378729909224210538, 1395709948318711829, 1439239489334677504],
+            ),
+        ),
+        GuildSettings(
+            guild_id=1342045498554712118,
+            sq=SQSettings(
+                channel_id=1553721228194226266,
+                planning_authors=authors,
+                registration_url=registration,
+                pings=list(lounge_pings),
+            ),
+            war=war(1342050908195782707, "<@&1342050846736646206> <@&1342050845750988852>", False),
+            purge=PurgeSettings(
+                channel_ids=[1342050908195782707, 1342050909877829713, 1342050927485521962],
+            ),
+        ),
+    ]
