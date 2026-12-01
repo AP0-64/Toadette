@@ -5,6 +5,7 @@ from .client import client
 from .config import (
     BOT_CHANNEL_IDS,
     CAN_EMOJI,
+    JOIN_LOG_CHANNEL_ID,
     WAR_CHANNELS,
 )
 from .lobby import sync_lobby
@@ -88,13 +89,22 @@ async def send_dm(user: discord.abc.User, content: str) -> None:
 
 @client.event
 async def on_guild_join(guild: discord.Guild) -> None:
-    """Bot ajouté sur un serveur : message privé à celui qui l'a ajouté, et au propriétaire du bot."""
+    """Bot ajouté sur un serveur : message privé à celui qui l'a ajouté, et annonce dans JOIN_LOG_CHANNEL_ID."""
     adder = await find_adder(guild)
     if adder is not None:
         await send_dm(adder, "Hello world")
     who = f"{adder.display_name} (@{adder.name})" if adder else "Quelqu'un"
-    owner = (await client.application_info()).owner
-    await send_dm(owner, f"{who} a ajouté Toadette sur le serveur {guild.name}")
+    channel = await resolve_channel(JOIN_LOG_CHANNEL_ID)
+    if not isinstance(channel, discord.TextChannel):
+        return
+    try:
+        # Aucune mention : un nom de serveur « @everyone » ne pinguera personne
+        await channel.send(
+            f"{who} a ajouté Toadette sur le serveur {guild.name}",
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+    except discord.HTTPException as e:
+        print(f"Impossible d'annoncer l'ajout sur {guild.name} : {e}")
 
 
 @client.event

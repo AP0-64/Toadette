@@ -36,6 +36,9 @@ BOT_CHANNEL_IDS = {
     1553710725241765889,  # https://discord.com/channels/1374645694618665060/1553710725241765889
 }
 
+# Salon prévenu quand le bot est ajouté sur un serveur
+JOIN_LOG_CHANNEL_ID = 1577453121704296539  # https://discord.com/channels/1493980197773643990/1577453121704296539
+
 # Ping quotidien du rôle Lounge
 LOUNGE_ROLE_NAME = "Lounge"
 LOUNGE_PING_TIMES = [
