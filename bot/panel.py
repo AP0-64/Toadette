@@ -21,6 +21,8 @@ from .timeutil import (
 
 PANEL_COLOR = 0xF47FFF
 SECTIONS = ("general", "sq", "war", "purge")  # Menu ; la line-up est une page de War
+# Salons textuels classiques et salons d'annonces (Discord les traite pareil pour écrire)
+TEXT_CHANNELS = [discord.ChannelType.text, discord.ChannelType.news]
 SECTION_OF = {"lineup": "war", "drops": "war"}  # Page -> section du menu
 _TIME_LINE = re.compile(r"^\s*\d{1,2}\s*([:hH]\s*(\d{2})?)?\s*$")
 
@@ -507,7 +509,7 @@ class ChannelPicker(discord.ui.ChannelSelect):
         super().__init__(
             row=row,
             placeholder=placeholder,
-            channel_types=[discord.ChannelType.text],
+            channel_types=TEXT_CHANNELS,
             default_values=[discord.Object(id=current)] if current else [],
         )
 
@@ -542,7 +544,7 @@ class PurgePicker(discord.ui.ChannelSelect):
         super().__init__(
             row=1,
             placeholder=panel.t("Salons à vider", "Channels to empty"),
-            channel_types=[discord.ChannelType.text],
+            channel_types=TEXT_CHANNELS,
             min_values=0,
             max_values=25,
             default_values=[discord.Object(id=c) for c in current[:25]],
