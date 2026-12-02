@@ -10,7 +10,8 @@ import discord
 from discord import app_commands
 
 from .client import tree
-from .panel import ConfigPanel, PANEL_COLOR, after_change, describe
+from .help import TOPICS, HelpView, help_page
+from .panel import ConfigPanel, after_change, describe
 from .settings import LANGUAGES, GuildSettings, Reminder, get_settings, save_settings
 from .text import resolve_mentions, tr, ui_language
 from .timeutil import format_duration, is_timezone, parse_duration, parse_time, parse_times
@@ -72,101 +73,6 @@ def is_off(value: str) -> bool:
     return value.strip().lower() in OFF_WORDS
 
 
-# --- /help et /config ---------------------------------------------------------
-
-def help_embed(lang: str) -> discord.Embed:
-    """Présentation de Toadette et liste des commandes."""
-    embed = discord.Embed(title="Toadette", color=PANEL_COLOR)
-    embed.description = tr(
-        lang,
-        "Toadette organise les events du serveur. Tout se règle avec **/toadette config** "
-        "(panneau avec menus) ou avec les commandes ci-dessous, une par réglage. "
-        "Les heures sont celles du fuseau du serveur (`/toadette general fuseau`).",
-        "Toadette runs the server's events. Everything is set up with **/toadette config** "
-        "(a panel with menus) or with the commands below, one per setting. "
-        "Times use the server's time zone (`/toadette general fuseau`).",
-    )
-    embed.add_field(
-        name="SQ",
-        value=tr(
-            lang,
-            "Quand le planning est posté dans le salon SQ (par un des auteurs autorisés), "
-            "le salon est vidé, puis pour chaque event : sondage ✅ ❓ ❌, lobby privé "
-            "pour les ✅, et suppression des deux après l'event. Des pings peuvent être "
-            "envoyés chaque jour ; ils s'effacent quand plus aucun sondage n'est au-dessus.\n"
-            "`/toadette sq salon` `/toadette sq langue` `/toadette sq auteurs` `/toadette sq delais` `/toadette sq inscription` "
-            "`/toadette sq ping-ajouter` `/toadette sq ping-retirer` `/toadette sq options`",
-            "When the schedule is posted in the SQ channel (by an allowed author), the "
-            "channel is emptied, then for each event: a ✅ ❓ ❌ poll, a private lobby for "
-            "the ✅, and both are deleted after the event. Daily pings can be sent; they "
-            "are removed once no poll is left above them.\n"
-            "`/toadette sq salon` `/toadette sq langue` `/toadette sq auteurs` `/toadette sq delais` `/toadette sq inscription` "
-            "`/toadette sq ping-ajouter` `/toadette sq ping-retirer` `/toadette sq options`",
-        ),
-        inline=False,
-    )
-    embed.add_field(
-        name="War",
-        value=tr(
-            lang,
-            "Chaque jour, un sondage par horaire de war (✅ Can, ❕ Can sub, ❔ Not sure, "
-            "❌ Can't). Un ✅/❕ qui passe à ❌ peu avant la war est marqué Dropped. "
-            "Bouton **Copier** pour récupérer les noms. Rappels programmés, et message "
-            "des joueurs manquants.\n"
-            "`/toadette war salon` `/toadette war langue` `/toadette war titre` `/toadette war horaires` `/toadette war heure-sondages` "
-            "`/toadette war rappel-ajouter` `/toadette war rappel-retirer` `/toadette war manquants` `/toadette war dropped` "
-            "`/toadette war bouton-copier`",
-            "Every day, one poll per war time (✅ Can, ❕ Can sub, ❔ Not sure, ❌ Can't). "
-            "A ✅/❕ switching to ❌ shortly before the war is marked Dropped. **Copy** "
-            "button to grab the names. Scheduled reminders, and a missing players message.\n"
-            "`/toadette war salon` `/toadette war langue` `/toadette war titre` `/toadette war horaires` `/toadette war heure-sondages` "
-            "`/toadette war rappel-ajouter` `/toadette war rappel-retirer` `/toadette war manquants` `/toadette war dropped` "
-            "`/toadette war bouton-copier`",
-        ),
-        inline=False,
-    )
-    embed.add_field(
-        name="Line-up",
-        value=tr(
-            lang,
-            "Le staff poste la line-up (ligne `LU` et ligne `SUB` avec les joueurs mentionnés, "
-            "et l'heure de la war). 9 min avant la war, un SUB tiré au hasard est pingé pour "
-            "chaque joueur LU absent des vocaux.\n"
-            "`/toadette lineup salon` `/toadette lineup vocaux` `/toadette lineup reglages`",
-            "Staff post the line-up (`LU` line and `SUB` line with the players mentioned, and "
-            "the war time). 9 min before the war, a random SUB is pinged for each LU player "
-            "missing from the voice channels.\n"
-            "`/toadette lineup salon` `/toadette lineup vocaux` `/toadette lineup reglages`",
-        ),
-        inline=False,
-    )
-    embed.add_field(
-        name=tr(lang, "Nettoyage", "Cleanup"),
-        value=tr(
-            lang,
-            "Vide des salons chaque jour (les messages épinglés restent).\n"
-            "`/toadette nettoyage ajouter` `/toadette nettoyage retirer` `/toadette nettoyage heure`",
-            "Empties channels every day (pinned messages stay).\n"
-            "`/toadette nettoyage ajouter` `/toadette nettoyage retirer` `/toadette nettoyage heure`",
-        ),
-        inline=False,
-    )
-    embed.add_field(
-        name=tr(lang, "Astuces", "Tips"),
-        value=tr(
-            lang,
-            "Heures : `20`, `20h30`, `23:35`. Durées : `24h`, `1h30`, `90m`.\n"
-            "Dans un message, `@Rôle` devient une mention et `\\n` un retour à la ligne.\n"
-            "Pour désactiver : `/toadette sq salon` ou `/toadette war salon` sans salon, ou `off` comme heure.",
-            "Times: `20`, `20h30`, `23:35`. Durations: `24h`, `1h30`, `90m`.\n"
-            "In a message, `@Role` becomes a mention and `\\n` a line break.\n"
-            "To turn off: `/toadette sq salon` or `/toadette war salon` with no channel, or `off` as the time.",
-        ),
-        inline=False,
-    )
-    return embed
-
-
 # --- Groupes et droits -------------------------------------------------------
 
 def can_manage(interaction: discord.Interaction) -> bool:
@@ -210,10 +116,24 @@ toadette = app_commands.Group(
 )
 
 
+HELP_CHOICES = [
+    app_commands.Choice(name=(french if french == english else f"{french} / {english}")[:100], value=key)
+    for key, _emoji, french, english, *_ in TOPICS
+]
+
+
 @toadette.command(name="help", description="Ce que fait Toadette et ses commandes / What Toadette does")
-async def help_command(interaction: discord.Interaction) -> None:
-    """Aide, visible seulement par la personne."""
-    await interaction.response.send_message(embed=help_embed(ui_language(interaction)), ephemeral=True)
+@app_commands.describe(sujet="Partie à afficher (sinon l'accueil) / Part to show (home otherwise)")
+@app_commands.choices(sujet=HELP_CHOICES)
+async def help_command(
+    interaction: discord.Interaction, sujet: app_commands.Choice[str] | None = None
+) -> None:
+    """Aide détaillée, une page par sujet, visible seulement par la personne."""
+    lang = ui_language(interaction)
+    topic = sujet.value if sujet else "home"
+    await interaction.response.send_message(
+        embed=help_page(topic, lang), view=HelpView(lang, topic), ephemeral=True
+    )
 
 
 @toadette.command(name="config", description="Panneau de réglages de Toadette / Toadette settings panel")

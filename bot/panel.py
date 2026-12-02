@@ -32,7 +32,7 @@ def section_name(section: str, lang: str) -> str:
         "general": tr(lang, "Général", "General"),
         "sq": "SQ",
         "war": "War",
-        "lineup": "Line-up",
+        "lineup": tr(lang, "War : line-up", "War: line-up"),
         "purge": tr(lang, "Nettoyage", "Cleanup"),
     }[section]
 
@@ -110,7 +110,7 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
         )
         embed.add_field(name="SQ", value=channel_text(sq.channel_id, lang))
         embed.add_field(name="War", value=channel_text(war.channel_id, lang))
-        embed.add_field(name="Line-up", value=channel_text(lineup.channel_id, lang))
+        embed.add_field(name=tr(lang, "War : line-up", "War: line-up"), value=channel_text(lineup.channel_id, lang))
         embed.add_field(
             name=tr(lang, "Nettoyage", "Cleanup"),
             value=(

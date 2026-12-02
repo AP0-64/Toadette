@@ -30,8 +30,8 @@ Toutes répondent en privé (seul celui qui tape la commande voit la réponse), 
 
 | Commande | Rôle |
 | --- | --- |
-| `/toadette help` | Ce que fait le bot et la liste des commandes (pour tout le monde) |
-| `/toadette config` | Panneau : menu de section (Général, SQ, War, Line-up, Nettoyage), choix des salons, boutons qui ouvrent des formulaires |
+| `/toadette help [sujet]` | Aide détaillée pour tout le monde, une page par partie choisie dans un menu : Accueil, SQ, War : sondages et rappels, War : line-up, Nettoyage, Réglages et astuces. `sujet` ouvre directement une page |
+| `/toadette config` | Panneau : menu de section (Général, SQ, War, War : line-up, Nettoyage), choix des salons, boutons qui ouvrent des formulaires |
 | `/toadette general fuseau` | Fuseau horaire du serveur (autocomplétion). Toutes les heures du serveur sont dans ce fuseau |
 | `/toadette sq salon` `langue` `auteurs` `delais` `inscription` `ping-ajouter` `ping-retirer` `options` | Réglages SQ |
 | `/toadette war salon` `langue` `titre` `horaires` `heure-sondages` `rappel-ajouter` `rappel-retirer` `manquants` `dropped` `bouton-copier` | Réglages war |
@@ -79,7 +79,7 @@ L'état des SQ n'est pas stocké : le bot relit le salon chaque minute (dernier 
 
 Si le bot démarre en cours de journée, il poste les sondages manquants des wars pas encore commencées. Ils sont aussi postés dès qu'un réglage war change.
 
-## Line-up
+## War : line-up
 
 Le staff poste la line-up de la war dans le salon réglé (`/toadette lineup salon`), par exemple :
 
@@ -137,6 +137,7 @@ Quand le bot est ajouté sur un serveur :
 | [bot/config.py](bot/config.py) | Constantes communes à tous les serveurs |
 | [bot/settings.py](bot/settings.py) | Réglages de chaque serveur (SQLite) et réglages d'origine |
 | [bot/commands.py](bot/commands.py) | Commandes slash, toutes sous `/toadette` |
+| [bot/help.py](bot/help.py) | Pages de `/toadette help` et leur menu |
 | [bot/panel.py](bot/panel.py) | Panneau `/toadette config` : menus et formulaires |
 | [bot/client.py](bot/client.py) | Client Discord et arbre des commandes partagés |
 | [bot/state.py](bot/state.py) | Relecture de l'état sur Discord (planning, sondages, lobbies, pings) |
