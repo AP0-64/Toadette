@@ -1,6 +1,6 @@
 # Toadette
 
-Bot Discord qui organise les events : sondages de dispo SQ avec lobby privé, sondages quotidiens de war, rappels et nettoyage des salons.
+Bot Discord qui organise les events : sondages de dispo SQ avec lobby privé, sondages quotidiens de war, rappels, remplaçants pingés quand un joueur de la line-up n'est pas en vocal, nettoyage des salons, et messages quand le bot s'allume ou s'éteint.
 
 N'importe quel serveur peut l'ajouter. Chaque serveur règle ses propres salons, heures, messages et durées avec **/toadette config** (panneau) ou les commandes `/toadette …`. Toutes les commandes sont regroupées sous `/toadette` pour ne jamais entrer en conflit avec celles d'un autre bot. Tant que rien n'est réglé, le bot ne fait rien sur le serveur.
 
@@ -21,7 +21,9 @@ Lancer le bot :
 python3 main.py
 ```
 
-Les réglages des serveurs sont gardés dans `data/toadette.db` (SQLite, créé au premier lancement). Avec Docker, `data/` est monté comme volume dans [compose.yaml](compose.yaml) : il survit aux mises à jour. Au tout premier lancement (base vide), les 2 serveurs d'origine sont pré-remplis avec leurs réglages d'avant ([bot/settings.py](bot/settings.py), `initial_settings`).
+Les réglages des serveurs sont gardés dans `data/toadette.db` (SQLite, créé au premier lancement). Avec Docker, `data/` est monté comme volume dans [compose.yaml](compose.yaml) : il survit aux mises à jour. Au tout premier lancement (base vide), les 2 serveurs d'origine sont pré-remplis avec leurs réglages d'avant ([bot/settings.py](bot/settings.py), `initial_settings`). Leur line-up (salon et vocaux, `initial_lineup`) est aussi remplie si la base existait déjà avant cette fonction.
+
+`data/` contient aussi `heartbeat`, le signe de vie qui sert à repérer un arrêt brutal (voir [Allumage et arrêt](#allumage-et-arrêt)).
 
 ## Commandes
 
@@ -41,8 +43,8 @@ Toutes répondent en privé (seul celui qui tape la commande voit la réponse), 
 
 - Heures : `20`, `20h30`, `23:35`. Durées : `24h`, `1h30`, `90m`. `off` comme heure désactive.
 - Dans un message : `@Rôle` devient une vraie mention, `\n` un retour à la ligne (commandes). Dans le panneau, le formulaire accepte plusieurs lignes : chaque message commence par une ligne avec l'heure seule.
-- `/toadette sq salon` ou `/toadette war salon` sans salon désactive la section.
-- Désactivable aussi : le vidage du salon SQ à chaque planning et la suppression des pings (`/toadette sq options`), le bouton Copier (`/toadette war bouton-copier`), les lobbies (`/toadette sq delais lobby:0`), le Dropped (`/toadette war dropped 0`), le message des joueurs manquants (`/toadette war manquants heure:off`). Dans `/toadette config`, ce sont les boutons verts/gris de la dernière ligne.
+- `/toadette sq salon`, `/toadette war salon`, `/toadette lineup salon` ou `/toadette general statut` sans salon désactive la fonction.
+- Désactivable aussi : le vidage du salon SQ à chaque planning et la suppression des pings (`/toadette sq options`), le bouton Copier (`/toadette war bouton-copier`), les lobbies (`/toadette sq delais lobby:0`), le Dropped (`/toadette war dropped 0`), le message des joueurs manquants (`/toadette war manquants heure:off`), le nettoyage (`/toadette nettoyage heure off`). Dans `/toadette config`, ce sont les boutons verts/gris de la dernière ligne.
 
 ## SQ
 
@@ -109,7 +111,15 @@ Chaque serveur peut choisir un salon (`/toadette general statut` ou `/toadette c
 - au démarrage : « ✅ Toadette est en ligne. » (pas à chaque reconnexion) ;
 - à l'arrêt : « 💤 Toadette se désactive. »
 
-Les deux textes sont modifiables. Le message d'arrêt n'est envoyé que pour un arrêt propre : Ctrl+C, `docker stop` ou `docker compose down` (le bot a 8 s pour écrire, `docker stop` coupe au bout de 10 s). Un crash, un `kill -9` ou une coupure de courant ne laissent pas le temps d'écrire. Pendant l'arrêt, un deuxième Ctrl+C coupe tout de suite.
+Les deux textes sont modifiables. Selon la façon dont le bot s'arrête :
+
+| Arrêt | Message d'arrêt des serveurs | Alerte au propriétaire |
+| --- | --- | --- |
+| Ctrl+C, `docker stop`, `docker compose down` | Tout de suite (le bot a 8 s pour écrire, `docker stop` coupe au bout de 10 s) | Aucune |
+| Erreur Python qui arrête le bot | Tout de suite, si Discord répond encore | Tout de suite, avec l'erreur |
+| `kill -9`, coupure de courant, NAS planté (ou erreur dont l'alerte n'a pas pu partir) | Au redémarrage, juste avant le message d'allumage | Au redémarrage, avec l'heure du dernier signe de vie |
+
+L'alerte est envoyée dans `ALERT_CHANNEL_ID` ([bot/config.py](bot/config.py)) et pinge le propriétaire du bot (portail développeur). Pour reconnaître un arrêt brutal, le bot écrit chaque minute l'heure dans `data/heartbeat` et efface ce fichier quand il s'arrête proprement : s'il le retrouve en démarrant, c'est qu'il a été coupé. Pendant l'arrêt, un deuxième Ctrl+C coupe tout de suite.
 
 ## Ajout sur un serveur
 
@@ -127,8 +137,8 @@ Quand le bot est ajouté sur un serveur :
 | Permission | Pourquoi |
 | --- | --- |
 | Voir les logs du serveur | Savoir qui a ajouté le bot, pour lui écrire en privé |
-| Voir les salons | Voir les messages et réactions, et qui est dans les vocaux de la line-up |
-| Envoyer des messages | Poster les sondages et les rappels |
+| Voir les salons | Voir les messages et réactions, et qui est dans les vocaux de la line-up (le bot doit voir ces vocaux) |
+| Envoyer des messages | Poster les sondages, les rappels, les pings des remplaçants et les messages d'allumage et d'arrêt |
 | Créer des fils privés | Créer le lobby |
 | Envoyer des messages dans les fils | Écrire dans le lobby |
 | Gérer les messages | Retirer l'ancien vote, vider les salons |
@@ -143,18 +153,18 @@ Quand le bot est ajouté sur un serveur :
 | Fichier | Rôle |
 | --- | --- |
 | [main.py](main.py) | Point d'entrée (lance `python -m bot` avec le Python du venv) |
-| [bot/\_\_main\_\_.py](bot/__main__.py) | Charge le token, ouvre la base et démarre le client |
+| [bot/\_\_main\_\_.py](bot/__main__.py) | Charge le token, ouvre la base, démarre le client et gère l'arrêt (propre ou sur erreur) |
 | [bot/config.py](bot/config.py) | Constantes communes à tous les serveurs |
 | [bot/settings.py](bot/settings.py) | Réglages de chaque serveur (SQLite) et réglages d'origine |
 | [bot/commands.py](bot/commands.py) | Commandes slash, toutes sous `/toadette` |
 | [bot/help.py](bot/help.py) | Pages de `/toadette help` et leur menu |
-| [bot/status.py](bot/status.py) | Messages d'allumage et d'arrêt |
+| [bot/status.py](bot/status.py) | Messages d'allumage et d'arrêt, signe de vie, alertes de plantage |
 | [bot/panel.py](bot/panel.py) | Panneau `/toadette config` : menus et formulaires |
 | [bot/client.py](bot/client.py) | Client Discord et arbre des commandes partagés |
 | [bot/state.py](bot/state.py) | Relecture de l'état sur Discord (planning, sondages, lobbies, pings) |
 | [bot/polls.py](bot/polls.py) | Sondages SQ : embed, votes, création |
 | [bot/lobby.py](bot/lobby.py) | Lobby : création, synchro des votes, suppression |
-| [bot/scheduler.py](bot/scheduler.py) | Boucles de fond : SQ chaque minute, messages programmés de chaque serveur |
+| [bot/scheduler.py](bot/scheduler.py) | Boucles de fond : SQ chaque minute, messages programmés de chaque serveur, line-up toutes les 30 s |
 | [bot/war.py](bot/war.py) | Wars : sondages, votes, bouton Copier, joueurs manquants, nettoyage |
 | [bot/lineup.py](bot/lineup.py) | Line-up : lecture des lignes LU / SUB, vérification du vocal, ping des subs |
 | [bot/text.py](bot/text.py) | Langues, mentions de rôles, envoi des messages programmés |

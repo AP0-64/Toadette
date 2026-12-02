@@ -10,10 +10,10 @@ Pour chaque serveur, Toadette enregistre uniquement **les réglages choisis par 
 
 - l'identifiant du serveur et son fuseau horaire ;
 - les identifiants des salons utilisés (SQ, war, line-up, vocaux, nettoyage, messages d'allumage et d'arrêt) ;
-- les heures, durées, titres et textes des rappels, qui peuvent contenir des mentions de rôles ;
+- les heures, durées, titres et textes des messages (rappels, pings, appel des remplaçants, allumage et arrêt), qui peuvent contenir des mentions de rôles ;
 - les noms d'utilisateur Discord autorisés à poster le planning SQ.
 
-Ces réglages sont stockés dans une base de données sur un serveur personnel situé en France.
+Ces réglages sont stockés dans une base de données sur un serveur personnel situé en France. Le bot y garde aussi l'heure de son dernier signe de vie, qui ne contient aucune donnée personnelle.
 
 ## 2. Données lues sans être enregistrées
 
@@ -27,7 +27,7 @@ Quand Toadette est ajouté à un serveur, il lit dans le journal d'audit qui l'a
 
 ## 4. Journaux techniques
 
-Le bot écrit des journaux techniques (démarrage, erreurs). Ils peuvent contenir un nom de serveur ou d'utilisateur lié à une erreur. Ils sont limités en taille et remplacés automatiquement.
+Le bot écrit des journaux techniques (démarrage, erreurs). Ils peuvent contenir un nom de serveur ou d'utilisateur lié à une erreur. Ils sont limités en taille et remplacés automatiquement. Quand le bot plante ou s'arrête brutalement, une alerte avec le message d'erreur est envoyée au développeur sur son serveur Discord privé.
 
 ## 5. Partage
 
@@ -56,16 +56,17 @@ Toadette is a Discord bot developed and hosted privately by **ap0_64**. This pag
 For each server, Toadette only stores **the settings chosen by its administrators**:
 
 - the server ID and its time zone;
-- the IDs of the channels it uses (SQ, war, cleanup);
-- reminder times, durations, titles and texts, which may include role mentions;
+- the IDs of the channels it uses (SQ, war, line-up, voice channels, cleanup, start and stop messages);
+- times, durations, titles and texts of messages (reminders, pings, substitute calls, start and stop), which may include role mentions;
 - the Discord usernames allowed to post the SQ schedule.
 
-These settings are kept in a database on a private server located in France.
+These settings are kept in a database on a private server located in France. The bot also keeps the time of its last sign of life there, which contains no personal data.
 
 ## 2. Data read but not stored
 
-- **Message content** in configured channels, only to detect event schedules. Messages are not copied or kept.
+- **Message content** in configured channels, only to detect event schedules and war line-ups. Messages are not copied or kept.
 - **Poll reactions** (who votes what), to allow one vote per person and to run lobbies and the "Copy" list. Votes stay on Discord. The bot only keeps a temporary copy in memory, cleared whenever it restarts.
+- **Who is in the voice channels** set for the line-up, checked only once shortly before each war to know whether a substitute must be called. This is not stored.
 
 ## 3. When the bot is added to a server
 
@@ -73,7 +74,7 @@ When Toadette is added to a server, it reads the audit log to find who added it 
 
 ## 4. Technical logs
 
-The bot writes technical logs (startup, errors). They may include a server or user name tied to an error. They are size-limited and overwritten automatically.
+The bot writes technical logs (startup, errors). They may include a server or user name tied to an error. They are size-limited and overwritten automatically. When the bot crashes or stops suddenly, an alert with the error message is sent to the developer on his private Discord server.
 
 ## 5. Sharing
 

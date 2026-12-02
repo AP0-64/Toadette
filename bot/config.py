@@ -22,6 +22,8 @@ HISTORY_LIMIT = 200
 # Salon (serveur du propriétaire) prévenu quand le bot est ajouté sur un serveur
 # https://discord.com/channels/1493980197773643990/1577453121704296539
 JOIN_LOG_CHANNEL_ID = 1577453121704296539
+# Salon (serveur du propriétaire) alerté quand le bot plante ou s'est arrêté brutalement
+ALERT_CHANNEL_ID = 1577453121704296539
 
 # --- Wars ---------------------------------------------------------------------
 WAR_COLOR = 0xE74C3C

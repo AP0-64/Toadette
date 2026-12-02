@@ -15,7 +15,7 @@ from .polls import (
 from .scheduler import process_channel, start_loops
 from .settings import all_settings, get_settings
 from .state import channel_lock, planning_events, read_channel
-from .status import announce
+from .status import on_startup
 from .war import (
     WarPollView,
     on_war_reaction_add,
@@ -66,7 +66,7 @@ async def on_ready() -> None:
         return  # Simple reconnexion
     _started = True
 
-    await announce(online=True)
+    await on_startup()
     client.add_view(WarPollView())
     try:
         await tree.sync()

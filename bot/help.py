@@ -297,13 +297,13 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         add(
             "Messages d'allumage et d'arrêt", "Start and stop messages",
             "Toadette peut écrire dans un salon quand il s'allume (« ✅ Toadette est en ligne. ») et quand "
-            "il s'éteint (« 💤 Toadette se désactive. »). Le message d'arrêt n'est envoyé que pour un arrêt "
-            "normal, pas pour un crash ou une coupure.\n"
+            "il s'éteint (« 💤 Toadette se désactive. »). Après une coupure brutale (panne, coupure de "
+            "courant), le message d'arrêt est envoyé au redémarrage, juste avant celui d'allumage.\n"
             "`/toadette general statut [salon] [allumage] [arret]` : sans salon, plus aucun message. "
             "Aussi dans `/toadette config` → Général.",
             "Toadette can post in a channel when it starts (\"✅ Toadette est en ligne.\") and when it "
-            "stops (\"💤 Toadette se désactive.\"). The stop message is only sent for a normal shutdown, "
-            "not for a crash or a power cut.\n"
+            "stops (\"💤 Toadette se désactive.\"). After a sudden stop (failure, power cut), the stop "
+            "message is sent on restart, right before the start message.\n"
             "`/toadette general statut [salon] [allumage] [arret]`: with no channel, no message at all. "
             "Also in `/toadette config` → General.",
         )
