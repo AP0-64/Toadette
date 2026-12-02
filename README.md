@@ -83,7 +83,7 @@ Si le bot démarre en cours de journée, il poste les sondages manquants des war
 
 Le staff poste la line-up de la war dans le salon réglé (`/toadette lineup salon`), par exemple :
 
-```
+```txt
 ce soir 21h war contre la cf
 host eux
 op 05
