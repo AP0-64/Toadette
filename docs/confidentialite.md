@@ -34,7 +34,7 @@ Aucune donnée n'est vendue, partagée avec des tiers ni utilisée à des fins p
 
 ## 6. Conservation et suppression
 
-Les réglages d'un serveur sont conservés tant que Toadette sert sur ce serveur. Pour les faire supprimer, ou pour toute question sur vos données, contactez **ap0_64** sur Discord ou ouvrez une issue sur [GitHub](https://github.com/AP0-64/botDiscord/issues). La demande sera traitée dans les meilleurs délais.
+Les réglages d'un serveur sont conservés tant que Toadette sert sur ce serveur. Pour les faire supprimer, ou pour toute question sur vos données, contactez **ap0_64** sur Discord ou ouvrez une issue sur [GitHub](https://github.com/AP0-64/Toadette/issues). La demande sera traitée dans les meilleurs délais.
 
 ## 7. Modifications
 
@@ -80,7 +80,7 @@ No data is sold, shared with third parties, or used for advertising. Toadette on
 
 ## 6. Retention and deletion
 
-A server's settings are kept while Toadette is used on that server. To have them deleted, or for any question about your data, contact **ap0_64** on Discord or open an issue on [GitHub](https://github.com/AP0-64/botDiscord/issues). Requests are handled as soon as possible.
+A server's settings are kept while Toadette is used on that server. To have them deleted, or for any question about your data, contact **ap0_64** on Discord or open an issue on [GitHub](https://github.com/AP0-64/Toadette/issues). Requests are handled as soon as possible.
 
 ## 7. Changes
 

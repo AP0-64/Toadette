@@ -30,7 +30,7 @@ Ces conditions peuvent évoluer. La version à jour est toujours disponible sur 
 
 ## 6. Contact
 
-Discord : **ap0_64** · ou une issue sur [GitHub](https://github.com/AP0-64/botDiscord/issues).
+Discord : **ap0_64** · ou une issue sur [GitHub](https://github.com/AP0-64/Toadette/issues).
 
 Voir aussi la [Politique de confidentialité](confidentialite.md).
 
@@ -68,6 +68,6 @@ These terms may change. The current version is always available on this page. Co
 
 ## 6. Contact
 
-Discord: **ap0_64** · or open an issue on [GitHub](https://github.com/AP0-64/botDiscord/issues).
+Discord: **ap0_64** · or open an issue on [GitHub](https://github.com/AP0-64/Toadette/issues).
 
 See also the [Privacy Policy](confidentialite.md#privacy-policy).
