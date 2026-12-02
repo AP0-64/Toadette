@@ -14,20 +14,23 @@ HELP_COLOR = 0xF47FFF
 TOPICS = [
     ("home", "🏠", "Accueil", "Home", "Ce que fait Toadette", "What Toadette does"),
     ("sq", "🎮", "SQ", "SQ", "Planning, sondages, lobbies, pings", "Schedule, polls, lobbies, pings"),
-    ("war", "⚔️", "War : sondages et rappels", "War: polls & reminders",
-     "Sondages quotidiens, Dropped, Copier, rappels, manquants",
-     "Daily polls, Dropped, Copy, reminders, missing players"),
-    ("lineup", "📋", "War : line-up", "War: line-up",
-     "Subs pingés quand un joueur n'est pas en vocal", "Subs pinged when a player isn't in voice"),
+    ("war", "⚔️", "War", "War",
+     "Sondages, Dropped, Copier, rappels, manquants, line-up",
+     "Polls, Dropped, Copy, reminders, missing players, line-up"),
     ("purge", "🧹", "Nettoyage", "Cleanup", "Salons vidés chaque jour", "Channels emptied every day"),
     ("setup", "⚙️", "Réglages et astuces", "Settings & tips",
      "Panneau, droits, allumage / arrêt, formats", "Panel, permissions, start / stop, formats"),
 ]
-TOPIC_KEYS = [key for key, *_ in TOPICS]
+# Pages sans entrée dans le menu : page -> (section du menu, nom FR, nom EN)
+SUBPAGES = {"lineup": ("war", "⚔️ War — 📋 Line-up", "⚔️ War — 📋 Line-up")}
+TOPIC_KEYS = [key for key, *_ in TOPICS] + list(SUBPAGES)
 
 
 def topic_name(key: str, lang: str) -> str:
     """Nom affiché d'une page."""
+    if key in SUBPAGES:
+        _, french, english = SUBPAGES[key]
+        return tr(lang, french, english)
     for k, emoji, french, english, *_ in TOPICS:
         if k == key:
             return f"{emoji} {tr(lang, french, english)}"
@@ -117,9 +120,9 @@ def help_page(topic: str, lang: str) -> discord.Embed:
     elif topic == "war":
         embed.description = t(
             "Chaque jour, un sondage par horaire de war, des rappels, et le nombre de joueurs qui "
-            "manquent. Pour les subs pingés quand un joueur n'est pas en vocal, voir **War : line-up**.",
+            "manquent. Pour les subs pingés quand un joueur n'est pas en vocal : bouton **📋 Line-up** ci-dessous.",
             "Every day, one poll per war time, reminders, and how many players are missing. For subs "
-            "pinged when a player isn't in voice, see **War: line-up**.",
+            "pinged when a player isn't in voice: **📋 Line-up** button below.",
         )
         add(
             "Sondages", "Polls",
@@ -176,7 +179,7 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "`/toadette war dropped duree:` : ex. `2h`, `0` = pas de Dropped.\n"
             "`/toadette war bouton-copier actif:`.\n"
             "Tout se règle aussi dans `/toadette config` → War. Les commandes `lineup-…` sont "
-            "expliquées dans **War : line-up**.",
+            "expliquées sur la page **📋 Line-up**.",
             "`/toadette war salon [salon]`: war channel. No channel: wars off.\n"
             "`/toadette war langue`: language of the Copy button and its messages.\n"
             "`/toadette war titre titre:`: poll title (\"War\").\n"
@@ -187,7 +190,7 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "`/toadette war dropped duree:`: e.g. `2h`, `0` = no Dropped.\n"
             "`/toadette war bouton-copier actif:`.\n"
             "Everything can also be set in `/toadette config` → War. The `lineup-…` commands are "
-            "explained in **War: line-up**.",
+            "explained on the **📋 Line-up** page.",
         )
 
     elif topic == "lineup":
@@ -355,14 +358,11 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "Schedule → availability poll → private lobby for the ✅ → everything deleted after the event.",
         )
         add(
-            "⚔️ War : sondages et rappels", "⚔️ War: polls & reminders",
-            "Un sondage par horaire de war chaque jour, Dropped, bouton Copier, rappels et joueurs manquants.",
-            "One poll per war time every day, Dropped, Copy button, reminders and missing players.",
-        )
-        add(
-            "📋 War : line-up", "📋 War: line-up",
-            "9 min avant la war, un SUB est pingé pour chaque joueur de la line-up absent du vocal.",
-            "9 min before the war, a SUB is pinged for each line-up player missing from voice.",
+            "⚔️ War", "⚔️ War",
+            "Un sondage par horaire de war chaque jour, Dropped, bouton Copier, rappels et joueurs manquants.\n"
+            "**📋 Line-up** : 9 min avant la war, un SUB est pingé pour chaque joueur de la line-up absent du vocal.",
+            "One poll per war time every day, Dropped, Copy button, reminders and missing players.\n"
+            "**📋 Line-up**: 9 min before the war, a SUB is pinged for each line-up player missing from voice.",
         )
         add(
             "🧹 Nettoyage", "🧹 Cleanup",
@@ -389,6 +389,11 @@ class HelpView(discord.ui.View):
     def __init__(self, lang: str, topic: str = "home") -> None:
         super().__init__(timeout=15 * 60)
         self.add_item(HelpSelect(lang, topic))
+        # La line-up fait partie de War : on passe de l'une à l'autre par un bouton
+        if topic == "war":
+            self.add_item(HelpPageButton(lang, "lineup", "📋 Line-up"))
+        elif topic == "lineup":
+            self.add_item(HelpPageButton(lang, "war", tr(lang, "⚔️ Retour à War", "⚔️ Back to War")))
 
 
 class HelpSelect(discord.ui.Select):
@@ -404,7 +409,7 @@ class HelpSelect(discord.ui.Select):
                     value=key,
                     emoji=emoji,
                     description=tr(lang, summary_fr, summary_en)[:100],
-                    default=key == topic,
+                    default=key == SUBPAGES.get(topic, (topic,))[0],
                 )
                 for key, emoji, french, english, summary_fr, summary_en in TOPICS
             ],
@@ -414,4 +419,18 @@ class HelpSelect(discord.ui.Select):
         topic = self.values[0]
         await interaction.response.edit_message(
             embed=help_page(topic, self.lang), view=HelpView(self.lang, topic)
+        )
+
+
+class HelpPageButton(discord.ui.Button):
+    """Ouvre une page liée (War <-> line-up)."""
+
+    def __init__(self, lang: str, page: str, label: str) -> None:
+        super().__init__(label=label, style=discord.ButtonStyle.secondary, row=1)
+        self.lang = lang
+        self.page = page
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.edit_message(
+            embed=help_page(self.page, self.lang), view=HelpView(self.lang, self.page)
         )

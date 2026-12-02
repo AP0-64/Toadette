@@ -32,7 +32,7 @@ Toutes répondent en privé (seul celui qui tape la commande voit la réponse), 
 
 | Commande | Rôle |
 | --- | --- |
-| `/toadette help [sujet]` | Aide détaillée pour tout le monde, une page par partie choisie dans un menu : Accueil, SQ, War : sondages et rappels, War : line-up, Nettoyage, Réglages et astuces. `sujet` ouvre directement une page |
+| `/toadette help [sujet]` | Aide détaillée pour tout le monde, une page par partie choisie dans un menu : Accueil, SQ, War, Nettoyage, Réglages et astuces. La line-up s'ouvre depuis la page War (bouton 📋 Line-up). `sujet` ouvre directement une page |
 | `/toadette config` | Panneau : menu de section (Général, SQ, War, Nettoyage), choix des salons, boutons qui ouvrent des formulaires. La line-up se règle depuis War (bouton 📋 Line-up) |
 | `/toadette general fuseau` | Fuseau horaire du serveur (autocomplétion). Toutes les heures du serveur sont dans ce fuseau |
 | `/toadette general statut [salon] [allumage] [arret]` | Salon où le bot écrit quand il s'allume et quand il s'éteint (sans salon : aucun message), et les textes |
