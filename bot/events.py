@@ -21,6 +21,7 @@ from .war import (
     on_war_reaction_add,
     on_war_reaction_remove,
     post_war_polls,
+    refresh_copy_buttons,
 )
 
 _started = False
@@ -73,9 +74,11 @@ async def on_ready() -> None:
     except discord.HTTPException as e:
         print(f"Impossible d'enregistrer les commandes : {e}")
     await catch_up_plannings()
-    # Sondages de war manqués pendant que le bot était éteint
+    # Sondages de war manqués pendant que le bot était éteint, et boutons des
+    # sondages déjà postés remis à jour (nouvelle apparence, anciennes réactions)
     for settings in all_settings():
         await post_war_polls(settings)
+        await refresh_copy_buttons(settings)
     start_loops()
 
 
