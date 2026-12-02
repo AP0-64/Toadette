@@ -126,6 +126,21 @@ def help_embed(lang: str) -> discord.Embed:
         inline=False,
     )
     embed.add_field(
+        name="Line-up",
+        value=tr(
+            lang,
+            "Le staff poste la line-up (ligne `LU` et ligne `SUB` avec les joueurs mentionnés, "
+            "et l'heure de la war). 9 min avant la war, un SUB tiré au hasard est pingé pour "
+            "chaque joueur LU absent des vocaux.\n"
+            "`/toadette lineup salon` `/toadette lineup vocaux` `/toadette lineup reglages`",
+            "Staff post the line-up (`LU` line and `SUB` line with the players mentioned, and "
+            "the war time). 9 min before the war, a random SUB is pinged for each LU player "
+            "missing from the voice channels.\n"
+            "`/toadette lineup salon` `/toadette lineup vocaux` `/toadette lineup reglages`",
+        ),
+        inline=False,
+    )
+    embed.add_field(
         name=tr(lang, "Nettoyage", "Cleanup"),
         value=tr(
             lang,
@@ -529,6 +544,73 @@ async def war_dropped(interaction: discord.Interaction, duree: str) -> None:
         f"Dropped si ❌ à moins de {format_duration(minutes)}.",
         f"Dropped if ❌ less than {format_duration(minutes)} before.",
     )
+
+
+# --- /lineup ------------------------------------------------------------------
+
+lineup_group = SettingsGroup(
+    name="lineup", description="Subs pingés si un joueur n'est pas en vocal / Line-up subs", parent=toadette,
+)
+VoiceLike = discord.VoiceChannel | discord.StageChannel
+
+
+@lineup_group.command(name="salon", description="Salon de la line-up (vide = désactiver) / Line-up channel")
+async def lineup_channel(interaction: discord.Interaction, salon: discord.TextChannel | None = None) -> None:
+    """Salon où le staff poste la line-up (LU / SUB)."""
+    settings = settings_of(interaction)
+    settings.lineup.channel_id = salon.id if salon else None
+    if salon:
+        await done(interaction, settings, "lineup", f"Salon de la line-up : {salon.mention}", f"Line-up channel: {salon.mention}")
+    else:
+        await done(interaction, settings, "lineup", "Line-up désactivée.", "Line-up turned off.")
+
+
+@lineup_group.command(name="vocaux", description="Vocaux de la war / War voice channels")
+async def lineup_voices(
+    interaction: discord.Interaction,
+    vocal1: VoiceLike,
+    vocal2: VoiceLike | None = None,
+    vocal3: VoiceLike | None = None,
+) -> None:
+    """Vocaux où les joueurs de la line-up doivent être (remplace la liste)."""
+    settings = settings_of(interaction)
+    voices = [v for v in (vocal1, vocal2, vocal3) if v is not None]
+    settings.lineup.voice_ids = list(dict.fromkeys(v.id for v in voices))
+    names = " ".join(v.mention for v in voices)
+    await done(interaction, settings, "lineup", f"Vocaux : {names}", f"Voice channels: {names}")
+
+
+@lineup_group.command(name="reglages", description="Délai, heure par défaut, message / Timing, default time, message")
+@app_commands.rename(heure_defaut="heure-defaut")
+@app_commands.describe(
+    delai="Vérification avant la war, ex. 9m / Check before the war",
+    heure_defaut="Heure si la line-up n'en donne pas, ex. 21h, ou off / Time if none",
+    message="{sub} = le sub pingé, {heure} = l'heure de la war, \\n = retour à la ligne",
+)
+async def lineup_options(
+    interaction: discord.Interaction,
+    delai: str | None = None,
+    heure_defaut: str | None = None,
+    message: str | None = None,
+) -> None:
+    """Délai de vérification, heure par défaut et message."""
+    settings = settings_of(interaction)
+    lineup = settings.lineup
+    try:
+        before = parse_duration(delai) if delai else None
+        if before is not None and before < 1:
+            raise ValueError
+        default = None if not heure_defaut or is_off(heure_defaut) else parse_time(heure_defaut)
+    except ValueError:
+        await fail(interaction, "Durée ou heure invalide. Exemples : 9m ; 21h.", "Invalid duration or time. Examples: 9m; 21h.")
+        return
+    if before is not None:
+        lineup.check_before = before
+    if heure_defaut:
+        lineup.default_time = default
+    if message:
+        lineup.text = command_text(interaction, message)
+    await done(interaction, settings, "lineup", "Line-up modifiée.", "Line-up updated.")
 
 
 # --- /nettoyage ---------------------------------------------------------------

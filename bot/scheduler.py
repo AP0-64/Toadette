@@ -6,6 +6,7 @@ import traceback
 import discord
 from discord.ext import tasks
 
+from .lineup import check_lineups, forget_old_checks
 from .lobby import delete_lobby, open_lobby
 from .polls import create_poll, delete_poll, resolve_channel
 from .settings import GuildSettings, all_settings
@@ -156,8 +157,22 @@ async def run_due(
                 await send_text(sq.channel_id, ping.text)
 
 
+# --- Line-up de war -----------------------------------------------------------
+
+@tasks.loop(seconds=30)
+async def lineup_checks() -> None:
+    """Toutes les 30 s : vocal vérifié et subs pingés pour les wars dont c'est l'heure."""
+    forget_old_checks()
+    for settings in all_settings():
+        try:
+            await check_lineups(settings)
+        except Exception:  # pylint: disable=broad-exception-caught
+            print(f"Erreur dans la line-up du serveur {settings.guild_id} :")
+            traceback.print_exc()
+
+
 def start_loops() -> None:
     """Démarre les boucles de fond (une seule fois)."""
-    for loop in (check_channels, scheduled_tasks):
+    for loop in (check_channels, scheduled_tasks, lineup_checks):
         if not loop.is_running():
             loop.start()

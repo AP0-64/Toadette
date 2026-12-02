@@ -20,7 +20,7 @@ from .timeutil import (
 )
 
 PANEL_COLOR = 0xF47FFF
-SECTIONS = ("general", "sq", "war", "purge")
+SECTIONS = ("general", "sq", "war", "lineup", "purge")
 _TIME_LINE = re.compile(r"^\s*\d{1,2}\s*([:hH]\s*(\d{2})?)?\s*$")
 
 
@@ -32,6 +32,7 @@ def section_name(section: str, lang: str) -> str:
         "general": tr(lang, "Général", "General"),
         "sq": "SQ",
         "war": "War",
+        "lineup": "Line-up",
         "purge": tr(lang, "Nettoyage", "Cleanup"),
     }[section]
 
@@ -91,7 +92,7 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
         title=f"⚙️ Toadette — {section_name(section, lang)}",
         color=PANEL_COLOR,
     )
-    sq, war, purge = settings.sq, settings.war, settings.purge
+    sq, war, purge, lineup = settings.sq, settings.war, settings.purge, settings.lineup
 
     if section == "general":
         now = datetime.datetime.now(zone(settings.timezone))
@@ -109,6 +110,7 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
         )
         embed.add_field(name="SQ", value=channel_text(sq.channel_id, lang))
         embed.add_field(name="War", value=channel_text(war.channel_id, lang))
+        embed.add_field(name="Line-up", value=channel_text(lineup.channel_id, lang))
         embed.add_field(
             name=tr(lang, "Nettoyage", "Cleanup"),
             value=(
@@ -219,6 +221,42 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
             inline=False,
         )
 
+    elif section == "lineup":
+        embed.description = tr(
+            lang,
+            "Le staff poste la line-up dans le salon : une ligne `LU` avec les joueurs "
+            "mentionnés, une ligne `SUB` avec les remplaçants, et l'heure de la war "
+            "(ex. 21h). Peu avant la war, pour chaque joueur LU absent des vocaux, "
+            "Toadette pinge un SUB tiré au hasard.",
+            "Staff post the line-up in the channel: an `LU` line with the players "
+            "mentioned, a `SUB` line with the substitutes, and the war time (e.g. 21h). "
+            "Shortly before the war, for each LU player missing from the voice channels, "
+            "Toadette pings a random SUB.",
+        )
+        embed.add_field(name=tr(lang, "Salon", "Channel"), value=channel_text(lineup.channel_id, lang))
+        embed.add_field(
+            name=tr(lang, "Vocaux", "Voice channels"),
+            value=" ".join(f"<#{c}>" for c in lineup.voice_ids) or tr(lang, "aucun", "none"),
+        )
+        embed.add_field(
+            name=tr(lang, "Vérification", "Check"),
+            value=tr(
+                lang,
+                f"**{format_duration(lineup.check_before)}** avant la war",
+                f"**{format_duration(lineup.check_before)}** before the war",
+            ),
+        )
+        embed.add_field(
+            name=tr(lang, "Heure si la line-up n'en donne pas", "Time if the line-up has none"),
+            value=lineup.default_time or tr(lang, "aucune (pas de vérification)", "none (no check)"),
+            inline=False,
+        )
+        embed.add_field(
+            name="Message",
+            value=lineup.text.replace("\n", " ⏎ ")[:1024],
+            inline=False,
+        )
+
     else:
         embed.description = tr(
             lang,
@@ -284,6 +322,11 @@ class ConfigPanel(discord.ui.View):
             self.add_item(ModalButton(self, self.t("Joueurs manquants", "Missing players"), WarMissingModal, 3))
             self.add_item(DisableButton(self, "war", 4))
             self.add_item(ToggleButton(self, "war", "copy_button", ("Bouton Copier", "Copy button")))
+        elif self.section == "lineup":
+            self.add_item(ChannelPicker(self, "lineup", s.lineup.channel_id, self.t("Salon de la line-up", "Line-up channel")))
+            self.add_item(VoicePicker(self))
+            self.add_item(ModalButton(self, self.t("Délai & message", "Timing & message"), LineupModal, 3))
+            self.add_item(DisableButton(self, "lineup", 3))
         else:
             self.add_item(PurgePicker(self))
             self.add_item(ModalButton(self, self.t("Heure", "Time"), PurgeTimeModal, 2))
@@ -378,6 +421,27 @@ class PurgePicker(discord.ui.ChannelSelect):
     async def callback(self, interaction: discord.Interaction) -> None:
         settings = self.panel.settings
         settings.purge.channel_ids = [c.id for c in self.values]
+        await self.panel.save(interaction, settings)
+
+
+class VoicePicker(discord.ui.ChannelSelect):
+    """Vocaux où les joueurs de la line-up doivent être."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        self.panel = panel
+        current = panel.settings.lineup.voice_ids
+        super().__init__(
+            row=2,
+            placeholder=panel.t("Vocaux de la war", "War voice channels"),
+            channel_types=[discord.ChannelType.voice, discord.ChannelType.stage_voice],
+            min_values=0,
+            max_values=25,
+            default_values=[discord.Object(id=c) for c in current[:25]],
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        settings = self.panel.settings
+        settings.lineup.voice_ids = [c.id for c in self.values]
         await self.panel.save(interaction, settings)
 
 
@@ -685,6 +749,44 @@ class WarMissingModal(PanelModal):
         war = settings.war
         war.missing_time, war.team_size, war.max_missing = time_value, team, max_missing
         war.missing_text = resolve_mentions(self.panel.guild, self.text.value.strip()) or "{manquants}"
+        await self.panel.save(interaction, settings)
+
+
+class LineupModal(PanelModal):
+    """Délai de vérification, heure par défaut et message de la line-up."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(panel, panel.t("Line-up : délai et message", "Line-up: timing & message"))
+        lineup = panel.settings.lineup
+        self.before = self.field(
+            panel.t("Vérification avant la war (ex. 9m)", "Check before the war (e.g. 9m)"),
+            format_duration(lineup.check_before), max_length=16,
+        )
+        self.default = self.field(
+            panel.t("Heure si la line-up n'en donne pas", "Time if the line-up has none"),
+            lineup.default_time or "", required=False, max_length=8,
+        )
+        self.text = self.field(
+            panel.t("Message ({sub} = le sub, {heure} = l'heure)", "Message ({sub}, {heure} = time)"),
+            lineup.text, style=discord.TextStyle.paragraph, max_length=1500,
+        )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        try:
+            before = parse_duration(self.before.value)
+            default = parse_time(self.default.value) if self.default.value.strip() else None
+            if before < 1:
+                raise ValueError
+        except ValueError:
+            await send_error(interaction, self.panel.t(
+                "Durée ou heure invalide. Exemples : 9m, 10 ; 21h, 21:00.",
+                "Invalid duration or time. Examples: 9m, 10; 21h, 21:00.",
+            ))
+            return
+        settings = self.panel.settings
+        lineup = settings.lineup
+        lineup.check_before, lineup.default_time = before, default
+        lineup.text = self.text.value.strip() or lineup.text
         await self.panel.save(interaction, settings)
 
 

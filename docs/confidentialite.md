@@ -9,7 +9,7 @@ Toadette est un bot Discord développé et hébergé à titre personnel par **ap
 Pour chaque serveur, Toadette enregistre uniquement **les réglages choisis par ses administrateurs** :
 
 - l'identifiant du serveur et son fuseau horaire ;
-- les identifiants des salons utilisés (SQ, war, nettoyage) ;
+- les identifiants des salons utilisés (SQ, war, line-up, vocaux, nettoyage) ;
 - les heures, durées, titres et textes des rappels, qui peuvent contenir des mentions de rôles ;
 - les noms d'utilisateur Discord autorisés à poster le planning SQ.
 
@@ -17,8 +17,9 @@ Ces réglages sont stockés dans une base de données sur un serveur personnel s
 
 ## 2. Données lues sans être enregistrées
 
-- **Le contenu des messages** des salons configurés, uniquement pour y repérer le planning des events. Les messages ne sont pas copiés ni conservés.
+- **Le contenu des messages** des salons configurés, uniquement pour y repérer le planning des events et la line-up des wars. Les messages ne sont pas copiés ni conservés.
 - **Les réactions aux sondages** (qui vote quoi), pour un seul vote par personne, les lobbies et la liste « Copier ». Ces votes restent sur Discord. Le bot n'en garde qu'une copie temporaire en mémoire, effacée à chaque redémarrage.
+- **Qui est dans les vocaux** réglés pour la line-up, vérifié une seule fois peu avant chaque war pour savoir s'il faut appeler un remplaçant. Cette information n'est pas enregistrée.
 
 ## 3. Ajout du bot sur un serveur
 

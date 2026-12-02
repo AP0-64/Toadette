@@ -58,6 +58,20 @@ class WarSettings:
     copy_button: bool = True  # Bouton Copier sous les sondages
 
 
+LINEUP_TEXT = "{sub} il manque quelqu'un pour la war de {heure}, viens en vocal !"
+LINEUP_TEXT_EN = "Someone is missing for the {heure} war, join the voice channel!"
+
+
+@dataclass
+class LineupSettings:
+    """Line-up de war écrite par le staff : un sub pingé pour chaque joueur absent du vocal."""
+    channel_id: int | None = None  # Salon où le staff poste la line-up (LU / SUB)
+    voice_ids: list[int] = field(default_factory=list)  # Vocaux où les joueurs doivent être
+    check_before: int = 9  # minutes avant la war : vérification du vocal
+    default_time: str | None = None  # Heure de la war si la line-up n'en donne pas
+    text: str = LINEUP_TEXT  # {sub} = le remplaçant pingé, {heure} = l'heure de la war
+
+
 @dataclass
 class PurgeSettings:
     """Nettoyage quotidien de salons (messages épinglés conservés)."""
@@ -73,6 +87,7 @@ class GuildSettings:
     sq: SQSettings = field(default_factory=SQSettings)
     war: WarSettings = field(default_factory=WarSettings)
     purge: PurgeSettings = field(default_factory=PurgeSettings)
+    lineup: LineupSettings = field(default_factory=LineupSettings)
 
 
 def _build(cls, data: dict[str, Any]):
@@ -98,6 +113,11 @@ def from_dict(data: dict[str, Any]) -> GuildSettings:
         sq=sq,
         war=war,
         purge=_build(PurgeSettings, data.get("purge", {})),
+        # Serveurs enregistrés avant la line-up : ils reçoivent leurs réglages d'origine
+        lineup=(
+            _build(LineupSettings, data["lineup"]) if "lineup" in data
+            else initial_lineup(data["guild_id"])
+        ),
     )
 
 
@@ -152,6 +172,22 @@ def save_settings(settings: GuildSettings) -> None:
 
 # --- Réglages d'origine -------------------------------------------------------
 
+def initial_lineup(guild_id: int) -> LineupSettings:
+    """Line-up des 2 serveurs d'origine (désactivée pour les autres)."""
+    if guild_id == 1374645694618665060:
+        return LineupSettings(
+            channel_id=1395709948318711829,
+            voice_ids=[1379064354300887081, 1379064567165878355],
+            text=f"{LINEUP_TEXT}\n{LINEUP_TEXT_EN}",
+        )
+    if guild_id == 1342045498554712118:
+        return LineupSettings(
+            channel_id=1342050909877829713,
+            voice_ids=[1342050880484020284, 1342050882996535372],
+        )
+    return LineupSettings()
+
+
 def initial_settings() -> list[GuildSettings]:
     """Les 2 serveurs configurés avant les réglages par serveur, repris tels quels."""
     lounge_pings = [Reminder("09:00", "@Lounge"), Reminder("16:00", "@Lounge")]
@@ -187,6 +223,7 @@ def initial_settings() -> list[GuildSettings]:
             purge=PurgeSettings(
                 channel_ids=[1378729909224210538, 1395709948318711829, 1439239489334677504],
             ),
+            lineup=initial_lineup(1374645694618665060),
         ),
         GuildSettings(
             guild_id=1342045498554712118,
@@ -200,5 +237,6 @@ def initial_settings() -> list[GuildSettings]:
             purge=PurgeSettings(
                 channel_ids=[1342050908195782707, 1342050909877829713, 1342050927485521962],
             ),
+            lineup=initial_lineup(1342045498554712118),
         ),
     ]
