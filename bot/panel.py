@@ -108,6 +108,17 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
             value=f"`{settings.timezone}` ({tr(lang, 'il est', 'now')} {now:%H:%M})",
             inline=False,
         )
+        status = settings.status
+        embed.add_field(
+            name=tr(lang, "Messages d'allumage / d'arrêt", "Start / stop messages"),
+            value=(
+                f"<#{status.channel_id}>\n"
+                f"{tr(lang, 'Allumage', 'Start')} : {status.online_text.replace(chr(10), ' ⏎ ')[:200]}\n"
+                f"{tr(lang, 'Arrêt', 'Stop')} : {status.offline_text.replace(chr(10), ' ⏎ ')[:200]}"
+                if status.channel_id else tr(lang, "❌ désactivé", "❌ off")
+            ),
+            inline=False,
+        )
         embed.add_field(name="SQ", value=channel_text(sq.channel_id, lang))
         embed.add_field(name="War", value=channel_text(war.channel_id, lang))
         embed.add_field(name=tr(lang, "War : line-up", "War: line-up"), value=channel_text(lineup.channel_id, lang))
@@ -304,7 +315,13 @@ class ConfigPanel(discord.ui.View):
         self.add_item(SectionSelect(self))
         s = self.settings
         if self.section == "general":
-            self.add_item(ModalButton(self, self.t("Fuseau horaire", "Time zone"), TimezoneModal, 1))
+            self.add_item(ChannelPicker(
+                self, "status", s.status.channel_id,
+                self.t("Salon des messages d'allumage / d'arrêt", "Start / stop messages channel"),
+            ))
+            self.add_item(ModalButton(self, self.t("Fuseau horaire", "Time zone"), TimezoneModal, 2))
+            self.add_item(ModalButton(self, self.t("Messages d'allumage / d'arrêt", "Start / stop messages"), StatusModal, 2))
+            self.add_item(DisableButton(self, "status", 2, self.t("Pas de message d'état", "No start / stop message")))
         elif self.section == "sq":
             self.add_item(ChannelPicker(self, "sq", s.sq.channel_id, self.t("Salon SQ", "SQ channel")))
             self.add_item(LanguageSelect(self, "sq", s.sq.language))
@@ -480,9 +497,9 @@ class ModalButton(discord.ui.Button):
 class DisableButton(discord.ui.Button):
     """Désactive la section (garde les autres réglages)."""
 
-    def __init__(self, panel: ConfigPanel, section: str, row: int) -> None:
+    def __init__(self, panel: ConfigPanel, section: str, row: int, label: str | None = None) -> None:
         super().__init__(
-            label=panel.t("Désactiver", "Turn off"), style=discord.ButtonStyle.danger, row=row
+            label=label or panel.t("Désactiver", "Turn off"), style=discord.ButtonStyle.danger, row=row
         )
         self.panel = panel
         self.section = section
@@ -554,6 +571,31 @@ class TimezoneModal(PanelModal):
             return
         settings = self.panel.settings
         settings.timezone = name
+        await self.panel.save(interaction, settings)
+
+
+class StatusModal(PanelModal):
+    """Textes envoyés quand le bot s'allume et quand il s'éteint."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(panel, panel.t("Messages d'allumage / d'arrêt", "Start / stop messages"))
+        status = panel.settings.status
+        self.online = self.field(
+            panel.t("Quand le bot s'allume", "When the bot starts"),
+            mentions_to_names(panel.guild, status.online_text),
+            style=discord.TextStyle.paragraph, max_length=1500,
+        )
+        self.offline = self.field(
+            panel.t("Quand le bot s'éteint", "When the bot stops"),
+            mentions_to_names(panel.guild, status.offline_text),
+            style=discord.TextStyle.paragraph, max_length=1500,
+        )
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        settings = self.panel.settings
+        status = settings.status
+        status.online_text = resolve_mentions(self.panel.guild, self.online.value.strip()) or status.online_text
+        status.offline_text = resolve_mentions(self.panel.guild, self.offline.value.strip()) or status.offline_text
         await self.panel.save(interaction, settings)
 
 

@@ -25,10 +25,15 @@ def main() -> None:
         return
 
     python_exe = get_python_executable()
-    try:
-        subprocess.run([python_exe, "-m", "bot"], cwd=project_dir, check=True)
-    except KeyboardInterrupt:
-        print("\nInterruption demandée. Arrêt du bot.")
+    # Ctrl+C arrive aussi au bot, qui s'arrête proprement (message « se désactive ») :
+    # on attend sa fin au lieu de le tuer.
+    process = subprocess.Popen([python_exe, "-m", "bot"], cwd=project_dir)
+    while True:
+        try:
+            process.wait()
+            break
+        except KeyboardInterrupt:
+            print("\nInterruption demandée. Arrêt du bot…")
 
 
 if __name__ == "__main__":

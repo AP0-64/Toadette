@@ -21,7 +21,7 @@ TOPICS = [
      "Subs pingés quand un joueur n'est pas en vocal", "Subs pinged when a player isn't in voice"),
     ("purge", "🧹", "Nettoyage", "Cleanup", "Salons vidés chaque jour", "Channels emptied every day"),
     ("setup", "⚙️", "Réglages et astuces", "Settings & tips",
-     "Panneau, droits, formats des heures et messages", "Panel, permissions, time and message formats"),
+     "Panneau, droits, allumage / arrêt, formats", "Panel, permissions, start / stop, formats"),
 ]
 TOPIC_KEYS = [key for key, *_ in TOPICS]
 
@@ -295,8 +295,21 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "Integrations → Toadette*. Every answer is visible only to you.",
         )
         add(
+            "Messages d'allumage et d'arrêt", "Start and stop messages",
+            "Toadette peut écrire dans un salon quand il s'allume (« ✅ Toadette est en ligne. ») et quand "
+            "il s'éteint (« 💤 Toadette se désactive. »). Le message d'arrêt n'est envoyé que pour un arrêt "
+            "normal, pas pour un crash ou une coupure.\n"
+            "`/toadette general statut [salon] [allumage] [arret]` : sans salon, plus aucun message. "
+            "Aussi dans `/toadette config` → Général.",
+            "Toadette can post in a channel when it starts (\"✅ Toadette est en ligne.\") and when it "
+            "stops (\"💤 Toadette se désactive.\"). The stop message is only sent for a normal shutdown, "
+            "not for a crash or a power cut.\n"
+            "`/toadette general statut [salon] [allumage] [arret]`: with no channel, no message at all. "
+            "Also in `/toadette config` → General.",
+        )
+        add(
             "Heures et durées", "Times and durations",
-            "Toutes les heures sont celles du **fuseau du serveur** (`/toadette general fuseau`, "
+            "Toutes les heures sont celles du **fuseau du serveur** (`/toadette general fuseau fuseau:`, "
             "Europe/Paris par défaut).\n"
             "• Heures : `20`, `20h`, `20h30`, `23:35`. `off` à la place d'une heure désactive.\n"
             "• Durées : `24h`, `1h30`, `90m`, `1j`. Un nombre seul est en minutes.",
@@ -356,9 +369,10 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         )
         add(
             "⚙️ Réglages et astuces", "⚙️ Settings & tips",
-            "`/toadette config` (réservé à **Gérer le serveur**), formats des heures et des messages, "
-            "comment tout désactiver.",
-            "`/toadette config` (needs **Manage Server**), time and message formats, how to turn things off.",
+            "`/toadette config` (réservé à **Gérer le serveur**), messages d'allumage et d'arrêt, "
+            "formats des heures et des messages, comment tout désactiver.",
+            "`/toadette config` (needs **Manage Server**), start and stop messages, time and message "
+            "formats, how to turn things off.",
         )
     embed.set_footer(text=t(
         "Les valeurs « par défaut » peuvent avoir été changées sur ce serveur : /toadette config les affiche.",

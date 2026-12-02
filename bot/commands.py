@@ -166,6 +166,37 @@ async def general_timezone(interaction: discord.Interaction, fuseau: str) -> Non
     await done(interaction, settings, "general", f"Fuseau : `{fuseau}`", f"Time zone: `{fuseau}`")
 
 
+@general.command(name="statut", description="Messages quand le bot s'allume / s'éteint / Start & stop messages")
+@app_commands.rename(en_ligne="allumage", hors_ligne="arret")
+@app_commands.describe(
+    salon="Salon des messages (vide = aucun message) / Channel (empty = none)",
+    en_ligne="Message quand le bot s'allume / When the bot starts",
+    hors_ligne="Message quand le bot s'éteint / When the bot stops",
+)
+async def general_status(
+    interaction: discord.Interaction,
+    salon: discord.TextChannel | None = None,
+    en_ligne: str | None = None,
+    hors_ligne: str | None = None,
+) -> None:
+    """Salon et textes des messages d'allumage et d'arrêt."""
+    settings = settings_of(interaction)
+    status = settings.status
+    status.channel_id = salon.id if salon else None
+    if en_ligne:
+        status.online_text = command_text(interaction, en_ligne)
+    if hors_ligne:
+        status.offline_text = command_text(interaction, hors_ligne)
+    if salon:
+        await done(
+            interaction, settings, "general",
+            f"Messages d'allumage et d'arrêt dans {salon.mention}.",
+            f"Start and stop messages in {salon.mention}.",
+        )
+    else:
+        await done(interaction, settings, "general", "Plus de message d'allumage ni d'arrêt.", "No more start or stop messages.")
+
+
 @general_timezone.autocomplete("fuseau")
 async def timezone_autocomplete(
     _interaction: discord.Interaction, current: str

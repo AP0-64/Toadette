@@ -9,7 +9,7 @@ Toadette est un bot Discord développé et hébergé à titre personnel par **ap
 Pour chaque serveur, Toadette enregistre uniquement **les réglages choisis par ses administrateurs** :
 
 - l'identifiant du serveur et son fuseau horaire ;
-- les identifiants des salons utilisés (SQ, war, line-up, vocaux, nettoyage) ;
+- les identifiants des salons utilisés (SQ, war, line-up, vocaux, nettoyage, messages d'allumage et d'arrêt) ;
 - les heures, durées, titres et textes des rappels, qui peuvent contenir des mentions de rôles ;
 - les noms d'utilisateur Discord autorisés à poster le planning SQ.
 

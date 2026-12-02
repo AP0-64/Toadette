@@ -15,6 +15,7 @@ from .polls import (
 from .scheduler import process_channel, start_loops
 from .settings import all_settings, get_settings
 from .state import channel_lock, planning_events, read_channel
+from .status import announce
 from .war import (
     WarPollView,
     on_war_reaction_add,
@@ -58,13 +59,14 @@ async def catch_up_plannings() -> None:
 
 @client.event
 async def on_ready() -> None:
-    """Une seule fois : commandes, bouton Copier, rattrapage, puis boucles de fond."""
+    """Une seule fois : message « en ligne », commandes, bouton Copier, rattrapage, boucles de fond."""
     global _started  # pylint: disable=global-statement
     print("bot Toadette prêt")
     if _started:
         return  # Simple reconnexion
     _started = True
 
+    await announce(online=True)
     client.add_view(WarPollView())
     try:
         await tree.sync()

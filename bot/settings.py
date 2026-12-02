@@ -80,6 +80,14 @@ class PurgeSettings:
 
 
 @dataclass
+class StatusSettings:
+    """Messages envoyés quand le bot s'allume et quand il s'éteint."""
+    channel_id: int | None = None  # None : aucun message
+    online_text: str = "✅ Toadette est en ligne."
+    offline_text: str = "💤 Toadette se désactive."
+
+
+@dataclass
 class GuildSettings:
     """Tous les réglages d'un serveur."""
     guild_id: int
@@ -88,6 +96,7 @@ class GuildSettings:
     war: WarSettings = field(default_factory=WarSettings)
     purge: PurgeSettings = field(default_factory=PurgeSettings)
     lineup: LineupSettings = field(default_factory=LineupSettings)
+    status: StatusSettings = field(default_factory=StatusSettings)
 
 
 def _build(cls, data: dict[str, Any]):
@@ -118,6 +127,7 @@ def from_dict(data: dict[str, Any]) -> GuildSettings:
             _build(LineupSettings, data["lineup"]) if "lineup" in data
             else initial_lineup(data["guild_id"])
         ),
+        status=_build(StatusSettings, data.get("status", {})),
     )
 
 
