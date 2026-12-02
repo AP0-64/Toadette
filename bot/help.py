@@ -175,7 +175,8 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "`/toadette war manquants [heure] [joueurs] [max_manquants] [message]` : `heure:off` désactive.\n"
             "`/toadette war dropped duree:` : ex. `2h`, `0` = pas de Dropped.\n"
             "`/toadette war bouton-copier actif:`.\n"
-            "Tout se règle aussi dans `/toadette config` → War.",
+            "Tout se règle aussi dans `/toadette config` → War. Les commandes `lineup-…` sont "
+            "expliquées dans **War : line-up**.",
             "`/toadette war salon [salon]`: war channel. No channel: wars off.\n"
             "`/toadette war langue`: language of the Copy button and its messages.\n"
             "`/toadette war titre titre:`: poll title (\"War\").\n"
@@ -185,7 +186,8 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "`/toadette war manquants [heure] [joueurs] [max_manquants] [message]`: `heure:off` turns it off.\n"
             "`/toadette war dropped duree:`: e.g. `2h`, `0` = no Dropped.\n"
             "`/toadette war bouton-copier actif:`.\n"
-            "Everything can also be set in `/toadette config` → War.",
+            "Everything can also be set in `/toadette config` → War. The `lineup-…` commands are "
+            "explained in **War: line-up**.",
         )
 
     elif topic == "lineup":
@@ -233,20 +235,20 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         )
         add(
             "Commandes (Gérer le serveur)", "Commands (Manage Server)",
-            "`/toadette lineup salon [salon]` : salon où le staff poste la line-up. Sans salon : désactivé.\n"
-            "`/toadette lineup vocaux vocal1 [vocal2] [vocal3]` : vocaux de la war (remplace la liste).\n"
-            "`/toadette lineup reglages [delai] [heure-defaut] [message]` :\n"
+            "`/toadette war lineup-salon [salon]` : salon où le staff poste la line-up. Sans salon : désactivé.\n"
+            "`/toadette war lineup-vocaux vocal1 [vocal2] [vocal3]` : vocaux de la war (remplace la liste).\n"
+            "`/toadette war lineup-reglages [delai] [heure-defaut] [message]` :\n"
             "  • `delai` : vérification avant la war, ex. `9m`.\n"
             "  • `heure-defaut` : heure si la line-up n'en donne pas, ex. `21h` (`off` = aucune).\n"
             "  • `message` : `{sub}` = le SUB pingé, `{heure}` = l'heure de la war.\n"
-            "Tout se règle aussi dans `/toadette config` → War : line-up (plus de 3 vocaux possibles).",
-            "`/toadette lineup salon [salon]`: channel where staff post the line-up. No channel: off.\n"
-            "`/toadette lineup vocaux vocal1 [vocal2] [vocal3]`: war voice channels (replaces the list).\n"
-            "`/toadette lineup reglages [delai] [heure-defaut] [message]`:\n"
+            "Tout se règle aussi dans `/toadette config` → War → bouton **📋 Line-up** (plus de 3 vocaux possibles).",
+            "`/toadette war lineup-salon [salon]`: channel where staff post the line-up. No channel: off.\n"
+            "`/toadette war lineup-vocaux vocal1 [vocal2] [vocal3]`: war voice channels (replaces the list).\n"
+            "`/toadette war lineup-reglages [delai] [heure-defaut] [message]`:\n"
             "  • `delai`: check before the war, e.g. `9m`.\n"
             "  • `heure-defaut`: time if the line-up has none, e.g. `21h` (`off` = none).\n"
             "  • `message`: `{sub}` = the pinged SUB, `{heure}` = the war time.\n"
-            "Everything can also be set in `/toadette config` → War: line-up (more than 3 voice channels possible).",
+            "Everything can also be set in `/toadette config` → War → **📋 Line-up** button (more than 3 voice channels possible).",
         )
 
     elif topic == "purge":
@@ -277,11 +279,11 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         )
         add(
             "Panneau /toadette config", "/toadette config panel",
-            "Un menu pour choisir la section (Général, SQ, War, War : line-up, Nettoyage), des menus pour "
+            "Un menu pour choisir la section (Général, SQ, War, Nettoyage ; la line-up est dans War), des menus pour "
             "les salons, des boutons qui ouvrent des formulaires, et des boutons verts / gris pour les "
             "options. Chaque changement est enregistré tout de suite. Le panneau n'est visible que par "
             "toi et reste utilisable 15 min.",
-            "A menu to pick the section (General, SQ, War, War: line-up, Cleanup), menus for channels, "
+            "A menu to pick the section (General, SQ, War, Cleanup; the line-up is inside War), menus for channels, "
             "buttons that open forms, and green / grey buttons for options. Every change is saved right "
             "away. Only you can see the panel, and it stays usable for 15 min.",
         )
@@ -330,11 +332,11 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         )
         add(
             "Tout désactiver", "Turning things off",
-            "SQ, wars ou line-up : la commande `salon` sans salon, ou le bouton rouge du panneau.\n"
+            "SQ, wars ou line-up : la commande `salon` (ou `lineup-salon`) sans salon, ou le bouton rouge du panneau.\n"
             "Lobbies : `/toadette sq delais lobby:0`. Dropped : `/toadette war dropped 0`. Joueurs manquants : "
             "`/toadette war manquants heure:off`. Nettoyage : `/toadette nettoyage heure off`. "
             "Bouton Copier, vidage du salon SQ, suppression des pings : boutons verts / gris du panneau.",
-            "SQ, wars or line-up: the `salon` command with no channel, or the panel's red button.\n"
+            "SQ, wars or line-up: the `salon` (or `lineup-salon`) command with no channel, or the panel's red button.\n"
             "Lobbies: `/toadette sq delais lobby:0`. Dropped: `/toadette war dropped 0`. Missing players: "
             "`/toadette war manquants heure:off`. Cleanup: `/toadette nettoyage heure off`. "
             "Copy button, SQ channel emptying, ping deletion: the panel's green / grey buttons.",

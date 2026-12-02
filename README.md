@@ -33,17 +33,17 @@ Toutes répondent en privé (seul celui qui tape la commande voit la réponse), 
 | Commande | Rôle |
 | --- | --- |
 | `/toadette help [sujet]` | Aide détaillée pour tout le monde, une page par partie choisie dans un menu : Accueil, SQ, War : sondages et rappels, War : line-up, Nettoyage, Réglages et astuces. `sujet` ouvre directement une page |
-| `/toadette config` | Panneau : menu de section (Général, SQ, War, War : line-up, Nettoyage), choix des salons, boutons qui ouvrent des formulaires |
+| `/toadette config` | Panneau : menu de section (Général, SQ, War, Nettoyage), choix des salons, boutons qui ouvrent des formulaires. La line-up se règle depuis War (bouton 📋 Line-up) |
 | `/toadette general fuseau` | Fuseau horaire du serveur (autocomplétion). Toutes les heures du serveur sont dans ce fuseau |
 | `/toadette general statut [salon] [allumage] [arret]` | Salon où le bot écrit quand il s'allume et quand il s'éteint (sans salon : aucun message), et les textes |
 | `/toadette sq salon` `langue` `auteurs` `delais` `inscription` `ping-ajouter` `ping-retirer` `options` | Réglages SQ |
 | `/toadette war salon` `langue` `titre` `horaires` `heure-sondages` `rappel-ajouter` `rappel-retirer` `manquants` `dropped` `bouton-copier` | Réglages war |
-| `/toadette lineup salon` `vocaux` `reglages` | Subs pingés quand un joueur de la line-up n'est pas en vocal |
+| `/toadette war lineup-salon` `lineup-vocaux` `lineup-reglages` | Line-up de war : subs pingés quand un joueur n'est pas en vocal |
 | `/toadette nettoyage ajouter` `retirer` `heure` | Salons vidés chaque jour |
 
 - Heures : `20`, `20h30`, `23:35`. Durées : `24h`, `1h30`, `90m`. `off` comme heure désactive.
 - Dans un message : `@Rôle` devient une vraie mention, `\n` un retour à la ligne (commandes). Dans le panneau, le formulaire accepte plusieurs lignes : chaque message commence par une ligne avec l'heure seule.
-- `/toadette sq salon`, `/toadette war salon`, `/toadette lineup salon` ou `/toadette general statut` sans salon désactive la fonction.
+- `/toadette sq salon`, `/toadette war salon`, `/toadette war lineup-salon` ou `/toadette general statut` sans salon désactive la fonction.
 - Désactivable aussi : le vidage du salon SQ à chaque planning et la suppression des pings (`/toadette sq options`), le bouton Copier (`/toadette war bouton-copier`), les lobbies (`/toadette sq delais lobby:0`), le Dropped (`/toadette war dropped 0`), le message des joueurs manquants (`/toadette war manquants heure:off`), le nettoyage (`/toadette nettoyage heure off`). Dans `/toadette config`, ce sont les boutons verts/gris de la dernière ligne.
 
 ## SQ
@@ -84,7 +84,7 @@ Si le bot démarre en cours de journée, il poste les sondages manquants des war
 
 ## War : line-up
 
-Le staff poste la line-up de la war dans le salon réglé (`/toadette lineup salon`), par exemple :
+Le staff poste la line-up de la war dans le salon réglé (`/toadette war lineup-salon`), par exemple :
 
 ```txt
 ce soir 21h war contre la cf
@@ -95,9 +95,9 @@ SUB @G @H
 ```
 
 - Les joueurs sont les mentions de la ligne `LU` (ou `Line-up`), les remplaçants celles de la ligne `SUB`. Une liste peut continuer sur les lignes suivantes.
-- L'heure de la war est la première heure du message (`21h`, `21h30`, `21:00` ou un timestamp Discord), le jour où la line-up est postée. Sans heure, c'est l'heure par défaut (`/toadette lineup reglages heure-defaut`). S'il n'y en a pas non plus, la line-up est ignorée.
+- L'heure de la war est la première heure du message (`21h`, `21h30`, `21:00` ou un timestamp Discord), le jour où la line-up est postée. Sans heure, c'est l'heure par défaut (`/toadette war lineup-reglages heure-defaut`). S'il n'y en a pas non plus, la line-up est ignorée.
 - Si plusieurs line-ups sont postées pour la même heure, seule la dernière compte (pratique pour corriger).
-- **9 min avant la war** (`delai`), chaque joueur LU qui n'est dans aucun des vocaux réglés (`/toadette lineup vocaux`) est remplacé par un SUB tiré au hasard : un SUB par absent, tant qu'il en reste. Chaque SUB choisi est pingé dans le salon de la line-up avec le message réglé (`{sub}` = le SUB, `{heure}` = l'heure de la war). Les absents ne sont pas nommés.
+- **9 min avant la war** (`delai`), chaque joueur LU qui n'est dans aucun des vocaux réglés (`/toadette war lineup-vocaux`) est remplacé par un SUB tiré au hasard : un SUB par absent, tant qu'il en reste. Chaque SUB choisi est pingé dans le salon de la line-up avec le message réglé (`{sub}` = le SUB, `{heure}` = l'heure de la war). Les absents ne sont pas nommés.
 - Chaque war n'est vérifiée qu'une fois. Une line-up postée après l'heure de vérification n'est pas vérifiée.
 
 ## Nettoyage

@@ -20,7 +20,8 @@ from .timeutil import (
 )
 
 PANEL_COLOR = 0xF47FFF
-SECTIONS = ("general", "sq", "war", "lineup", "purge")
+SECTIONS = ("general", "sq", "war", "purge")  # Menu ; la line-up est une page de War
+SECTION_OF = {"lineup": "war"}  # Page -> section du menu
 _TIME_LINE = re.compile(r"^\s*\d{1,2}\s*([:hH]\s*(\d{2})?)?\s*$")
 
 
@@ -120,8 +121,13 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
             inline=False,
         )
         embed.add_field(name="SQ", value=channel_text(sq.channel_id, lang))
-        embed.add_field(name="War", value=channel_text(war.channel_id, lang))
-        embed.add_field(name=tr(lang, "War : line-up", "War: line-up"), value=channel_text(lineup.channel_id, lang))
+        embed.add_field(
+            name="War",
+            value=(
+                f"{tr(lang, 'Sondages', 'Polls')} : {channel_text(war.channel_id, lang)}\n"
+                f"Line-up : {channel_text(lineup.channel_id, lang)}"
+            ),
+        )
         embed.add_field(
             name=tr(lang, "Nettoyage", "Cleanup"),
             value=(
@@ -231,6 +237,20 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
             ),
             inline=False,
         )
+        embed.add_field(
+            name="📋 Line-up",
+            value=(
+                tr(
+                    lang,
+                    f"{channel_text(lineup.channel_id, lang)}, vérification du vocal "
+                    f"{format_duration(lineup.check_before)} avant la war.\n",
+                    f"{channel_text(lineup.channel_id, lang)}, voice check "
+                    f"{format_duration(lineup.check_before)} before the war.\n",
+                )
+                if lineup.channel_id else tr(lang, "❌ désactivée\n", "❌ off\n")
+            ) + tr(lang, "Bouton **📋 Line-up** pour la régler.", "**📋 Line-up** button to set it up."),
+            inline=False,
+        )
 
     elif section == "lineup":
         embed.description = tr(
@@ -337,6 +357,7 @@ class ConfigPanel(discord.ui.View):
             self.add_item(ModalButton(self, self.t("Horaires & titre", "Times & title"), WarTimesModal, 3))
             self.add_item(ModalButton(self, self.t("Rappels", "Reminders"), WarRemindersModal, 3))
             self.add_item(ModalButton(self, self.t("Joueurs manquants", "Missing players"), WarMissingModal, 3))
+            self.add_item(PageButton(self, "lineup", "📋 Line-up", 3))
             self.add_item(DisableButton(self, "war", 4))
             self.add_item(ToggleButton(self, "war", "copy_button", ("Bouton Copier", "Copy button")))
         elif self.section == "lineup":
@@ -344,6 +365,7 @@ class ConfigPanel(discord.ui.View):
             self.add_item(VoicePicker(self))
             self.add_item(ModalButton(self, self.t("Délai & message", "Timing & message"), LineupModal, 3))
             self.add_item(DisableButton(self, "lineup", 3))
+            self.add_item(PageButton(self, "war", self.t("⚔️ Retour à War", "⚔️ Back to War"), 4))
         else:
             self.add_item(PurgePicker(self))
             self.add_item(ModalButton(self, self.t("Heure", "Time"), PurgeTimeModal, 2))
@@ -390,7 +412,8 @@ class SectionSelect(discord.ui.Select):
             row=0,
             options=[
                 discord.SelectOption(
-                    label=section_name(s, panel.lang), value=s, default=s == panel.section
+                    label=section_name(s, panel.lang), value=s,
+                    default=s == SECTION_OF.get(panel.section, panel.section),
                 )
                 for s in SECTIONS
             ],
@@ -398,6 +421,19 @@ class SectionSelect(discord.ui.Select):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         self.panel.section = self.values[0]
+        await self.panel.refresh(interaction)
+
+
+class PageButton(discord.ui.Button):
+    """Passe à une autre page de la même section (War <-> line-up)."""
+
+    def __init__(self, panel: ConfigPanel, page: str, label: str, row: int) -> None:
+        super().__init__(label=label, style=discord.ButtonStyle.secondary, row=row)
+        self.panel = panel
+        self.page = page
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        self.panel.section = self.page
         await self.panel.refresh(interaction)
 
 

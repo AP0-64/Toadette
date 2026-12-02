@@ -497,15 +497,12 @@ async def war_dropped(interaction: discord.Interaction, duree: str) -> None:
     )
 
 
-# --- /lineup ------------------------------------------------------------------
+# --- /war : line-up -------------------------------------------------------------
 
-lineup_group = SettingsGroup(
-    name="lineup", description="Subs pingés si un joueur n'est pas en vocal / Line-up subs", parent=toadette,
-)
 VoiceLike = discord.VoiceChannel | discord.StageChannel
 
 
-@lineup_group.command(name="salon", description="Salon de la line-up (vide = désactiver) / Line-up channel")
+@war_group.command(name="lineup-salon", description="Salon de la line-up (vide = désactiver) / Line-up channel")
 async def lineup_channel(interaction: discord.Interaction, salon: discord.TextChannel | None = None) -> None:
     """Salon où le staff poste la line-up (LU / SUB)."""
     settings = settings_of(interaction)
@@ -516,7 +513,7 @@ async def lineup_channel(interaction: discord.Interaction, salon: discord.TextCh
         await done(interaction, settings, "lineup", "Line-up désactivée.", "Line-up turned off.")
 
 
-@lineup_group.command(name="vocaux", description="Vocaux de la war / War voice channels")
+@war_group.command(name="lineup-vocaux", description="Vocaux de la war / War voice channels")
 async def lineup_voices(
     interaction: discord.Interaction,
     vocal1: VoiceLike,
@@ -531,7 +528,7 @@ async def lineup_voices(
     await done(interaction, settings, "lineup", f"Vocaux : {names}", f"Voice channels: {names}")
 
 
-@lineup_group.command(name="reglages", description="Délai, heure par défaut, message / Timing, default time, message")
+@war_group.command(name="lineup-reglages", description="Line-up : délai, heure par défaut, message / Timing, message")
 @app_commands.rename(heure_defaut="heure-defaut")
 @app_commands.describe(
     delai="Vérification avant la war, ex. 9m / Check before the war",
