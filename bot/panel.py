@@ -23,7 +23,7 @@ PANEL_COLOR = 0xF47FFF
 SECTIONS = ("general", "sq", "war", "purge")  # Menu ; la line-up est une page de War
 # Salons textuels classiques et salons d'annonces (Discord les traite pareil pour écrire)
 TEXT_CHANNELS = [discord.ChannelType.text, discord.ChannelType.news]
-SECTION_OF = {"lineup": "war", "drops": "war"}  # Page -> section du menu
+SECTION_OF = {"lineup": "war", "drops": "war", "status": "general", "updates": "general"}  # Page -> section du menu
 _TIME_LINE = re.compile(r"^\s*\d{1,2}\s*([:hH]\s*(\d{2})?)?\s*$")
 
 
@@ -37,6 +37,8 @@ def section_name(section: str, lang: str) -> str:
         "war": "War",
         "lineup": tr(lang, "War : line-up", "War: line-up"),
         "drops": tr(lang, "War : drops", "War: drops"),
+        "status": tr(lang, "Général : allumage / arrêt", "General: start / stop"),
+        "updates": tr(lang, "Général : mises à jour", "General: updates"),
         "purge": tr(lang, "Nettoyage", "Cleanup"),
     }[section]
 
@@ -147,6 +149,35 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
                 else tr(lang, "❌ désactivé", "❌ off")
             ),
         )
+
+    elif section == "status":
+        status = settings.status
+        embed.description = tr(
+            lang,
+            "Toadette écrit dans ce salon quand il s'allume et quand il s'éteint. Après un arrêt "
+            "brutal (panne, coupure de courant), le message d'arrêt est envoyé au redémarrage.",
+            "Toadette posts in this channel when it starts and when it stops. After a sudden stop "
+            "(failure, power cut), the stop message is sent on restart.",
+        )
+        embed.add_field(name=tr(lang, "Salon", "Channel"), value=channel_text(status.channel_id, lang), inline=False)
+        embed.add_field(
+            name=tr(lang, "Allumage", "Start"), value=status.online_text.replace("\n", " ⏎ ")[:1024], inline=False
+        )
+        embed.add_field(
+            name=tr(lang, "Arrêt", "Stop"), value=status.offline_text.replace("\n", " ⏎ ")[:1024], inline=False
+        )
+
+    elif section == "updates":
+        updates = settings.updates
+        embed.description = tr(
+            lang,
+            "Quand Toadette est mis à jour, il l'annonce dans ce salon avec la liste des nouveautés. "
+            "Dès que tu choisis le salon, il y poste les nouveautés de la dernière version.",
+            "When Toadette is updated, it announces it in this channel with the list of new features. "
+            "As soon as you pick the channel, it posts the latest version's new features there.",
+        )
+        embed.add_field(name=tr(lang, "Salon", "Channel"), value=channel_text(updates.channel_id, lang))
+        embed.add_field(name=tr(lang, "Langue", "Language"), value=LANGUAGES[updates.language])
 
     elif section == "sq":
         embed.description = tr(
@@ -374,19 +405,25 @@ class ConfigPanel(discord.ui.View):
         self.add_item(SectionSelect(self))
         s = self.settings
         if self.section == "general":
+            self.add_item(ModalButton(self, self.t("Fuseau horaire", "Time zone"), TimezoneModal, 1))
+            self.add_item(PageButton(self, "status", self.t("💬 Allumage / arrêt", "💬 Start / stop"), 1))
+            self.add_item(PageButton(self, "updates", self.t("🆕 Mises à jour", "🆕 Updates"), 1))
+        elif self.section == "status":
             self.add_item(ChannelPicker(
                 self, "status", s.status.channel_id,
                 self.t("Salon des messages d'allumage / d'arrêt", "Start / stop messages channel"),
             ))
-            self.add_item(ModalButton(self, self.t("Fuseau horaire", "Time zone"), TimezoneModal, 2))
-            self.add_item(ModalButton(self, self.t("Messages d'allumage / d'arrêt", "Start / stop messages"), StatusModal, 2))
-            self.add_item(DisableButton(self, "status", 2, self.t("Pas de message d'état", "No start / stop message")))
-            self.add_item(DisableButton(self, "updates", 2, self.t("Pas d'annonce de mise à jour", "No update announcement")))
+            self.add_item(ModalButton(self, self.t("Modifier les messages", "Edit the messages"), StatusModal, 2))
+            self.add_item(DisableButton(self, "status", 2))
+            self.add_item(PageButton(self, "general", self.t("⬅️ Retour", "⬅️ Back"), 2))
+        elif self.section == "updates":
             self.add_item(ChannelPicker(
                 self, "updates", s.updates.channel_id,
-                self.t("Salon des annonces de mise à jour", "Update announcements channel"), row=3,
+                self.t("Salon des annonces de mise à jour", "Update announcements channel"),
             ))
-            self.add_item(LanguageSelect(self, "updates", s.updates.language, row=4))
+            self.add_item(LanguageSelect(self, "updates", s.updates.language))
+            self.add_item(DisableButton(self, "updates", 3))
+            self.add_item(PageButton(self, "general", self.t("⬅️ Retour", "⬅️ Back"), 3))
         elif self.section == "sq":
             self.add_item(ChannelPicker(self, "sq", s.sq.channel_id, self.t("Salon SQ", "SQ channel")))
             self.add_item(LanguageSelect(self, "sq", s.sq.language))
@@ -443,7 +480,7 @@ class ConfigPanel(discord.ui.View):
 
 async def after_change(settings: GuildSettings, section: str) -> None:
     """Effets immédiats d'un changement : sondages de war manquants, annonce de mise à jour."""
-    if section == "general":
+    if section in ("general", "updates"):
         # Salon des mises à jour choisi : il reçoit tout de suite la dernière version
         # pylint: disable-next=import-outside-toplevel
         from .updates import announce_to
