@@ -253,6 +253,17 @@ async def render_war_poll(
             embed=discord.Embed(title=embed.title, description=description, color=embed.color),
             view=poll_view(settings),
         )
+    await drop_old_reactions(message)
+
+
+async def drop_old_reactions(message: discord.Message) -> None:
+    """Ancien sondage passé aux boutons : retire ses réactions (votes déjà enregistrés avant)."""
+    if not message.reactions:
+        return
+    try:
+        await message.clear_reactions()
+    except discord.HTTPException as e:
+        print(f"Impossible de retirer les anciennes réactions du sondage {message.id} : {e}")
 
 
 def is_late(settings: GuildSettings, timestamp: int) -> bool:
@@ -290,20 +301,26 @@ class WarPollView(discord.ui.View):
     def __init__(self, language: str = "fr", copy: bool = True) -> None:
         super().__init__(timeout=None)
         for key, emoji in VOTE_BUTTONS.items():
-            label = dict(WAR_OPTIONS)[emoji]
-            self.add_item(VoteButton(key, emoji, label))
+            self.add_item(VoteButton(key, emoji))
         if copy:
             self.add_item(CopyButton(tr(language, "Copier", "Copy")))
 
 
-class VoteButton(discord.ui.Button):
-    """Un bouton de vote. Recliquer sur son vote le retire."""
+# Couleur de chaque bouton de vote. Discord n'a que bleu, gris, vert et rouge (pas de blanc) :
+# ❕ (blanc) ressort sur le bleu, ❌ (rouge) sur le gris.
+VOTE_STYLES = {
+    "✅": discord.ButtonStyle.secondary,
+    "❕": discord.ButtonStyle.secondary,
+    "❔": discord.ButtonStyle.secondary,
+    "❌": discord.ButtonStyle.secondary,
+}
 
-    def __init__(self, key: str, emoji: str, label: str) -> None:
-        style = discord.ButtonStyle.danger if emoji == WAR_CANT_EMOJI else (
-            discord.ButtonStyle.success if emoji == WAR_PLAYER_EMOJI else discord.ButtonStyle.secondary
-        )
-        super().__init__(label=label, emoji=emoji, style=style, custom_id=f"war:vote:{key}", row=0)
+
+class VoteButton(discord.ui.Button):
+    """Un bouton de vote : l'emoji seul, pour des boutons étroits (les noms sont dans le sondage)."""
+
+    def __init__(self, key: str, emoji: str) -> None:
+        super().__init__(emoji=emoji, style=VOTE_STYLES[emoji], custom_id=f"war:vote:{key}", row=0)
         self.vote = emoji
 
     async def callback(self, interaction: discord.Interaction) -> None:
@@ -314,7 +331,8 @@ class CopyButton(discord.ui.Button):
     """Bouton Copier : les noms en texte simple, visibles seulement par celui qui clique."""
 
     def __init__(self, label: str) -> None:
-        super().__init__(label=label, style=discord.ButtonStyle.secondary, custom_id=COPY_ID, row=1)
+        # Sur la même ligne que les votes : une seule rangée, à peu près de la largeur du sondage
+        super().__init__(label=label, style=discord.ButtonStyle.secondary, custom_id=COPY_ID, row=0)
 
     async def callback(self, interaction: discord.Interaction) -> None:
         await send_war_names(interaction)
@@ -360,6 +378,7 @@ async def on_vote_button(interaction: discord.Interaction, emoji: str) -> None:
             ),
             view=poll_view(settings),
         )
+        await drop_old_reactions(message)
     if previous == DROPPED_EMOJI:
         await send_undrop_log(
             settings, user.id, user.display_name, message, timestamp, current_vote(votes, user.id)

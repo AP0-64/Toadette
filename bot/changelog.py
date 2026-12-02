@@ -13,7 +13,7 @@ CHANGELOG: list[tuple[str, list[str], list[str]]] = [
         [
             "**Line-up de war** : 9 min avant la war, un SUB est pingé pour chaque joueur de la "
             "line-up absent du vocal (`/toadette config` → War → 📋 Line-up).",
-            "**Sondages de war à boutons** : on peut changer son vote, mais plus le retirer. Un ✅/❕"
+            "**Sondages de war à boutons** : on peut changer son vote, mais plus le retirer. Un ✅/❕ "
             "qui clique ❌ peu avant la war doit donner une "
             "raison, envoyée au staff. S'il change ensuite d'avis, le staff est aussi prévenu "
             "(`/toadette config` → War → ✖️ Drops).",
@@ -24,7 +24,7 @@ CHANGELOG: list[tuple[str, list[str], list[str]]] = [
         [
             "**War line-up**: 9 min before the war, a SUB is pinged for each line-up player "
             "missing from voice (`/toadette config` → War → 📋 Line-up).",
-            "**War polls with buttons**: you can change your vote, but no longer remove it. A ✅/❕"
+            "**War polls with buttons**: you can change your vote, but no longer remove it. A ✅/❕ "
             "who clicks ❌ shortly before the war must give a "
             "reason, sent to the staff. If they change their mind later, the staff are told too "
             "(`/toadette config` → War → ✖️ Drops).",
