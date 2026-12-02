@@ -233,12 +233,24 @@ def button_ids(message: discord.Message) -> set[str]:
     }
 
 
+def _look(custom_id: str | None, label: str | None, style: discord.ButtonStyle) -> tuple:
+    return (custom_id, label or None, int(style.value))
+
+
 def buttons_outdated(message: discord.Message, settings: GuildSettings) -> bool:
-    """Les boutons du sondage ne correspondent plus aux réglages (ou ancien sondage à réactions) ?"""
-    expected = {f"war:vote:{key}" for key in VOTE_BUTTONS}
-    if settings.war.copy_button:
-        expected.add(COPY_ID)
-    return button_ids(message) != expected
+    """Les boutons du sondage ne correspondent plus (réglages, apparence, ancien sondage) ?"""
+    current = [
+        _look(child.custom_id, getattr(child, "label", None), child.style)
+        for row in message.components
+        for child in getattr(row, "children", [])
+        if getattr(child, "custom_id", None) and getattr(child, "style", None) is not None
+    ]
+    expected = [
+        _look(item.custom_id, item.label, item.style)
+        for item in poll_view(settings).children
+        if isinstance(item, discord.ui.Button)
+    ]
+    return current != expected
 
 
 async def render_war_poll(
