@@ -1,4 +1,4 @@
-# Bot Toadette
+# Toadette
 
 Bot Discord qui organise les events : sondages de dispo SQ avec lobby privé, sondages quotidiens de war, rappels et nettoyage des salons.
 
