@@ -504,6 +504,22 @@ async def war_copy_button(interaction: discord.Interaction, actif: bool) -> None
     )
 
 
+@war_group.command(name="dropped-salon", description="Salon des drops et de leur raison / Drops channel")
+@app_commands.describe(salon="Salon du staff (vide = pas de raison demandée) / Staff channel (empty = no reason)")
+async def war_drop_channel(interaction: discord.Interaction, salon: discord.TextChannel | None = None) -> None:
+    """Salon où le staff reçoit chaque drop avec sa raison."""
+    settings = settings_of(interaction)
+    settings.war.drop_channel_id = salon.id if salon else None
+    if salon:
+        await done(
+            interaction, settings, "war",
+            f"Les drops et leur raison seront envoyés dans {salon.mention}.",
+            f"Drops and their reason will be sent to {salon.mention}.",
+        )
+    else:
+        await done(interaction, settings, "war", "Plus de raison demandée pour les drops.", "No more reason asked for drops.")
+
+
 @war_group.command(name="dropped", description="Délai du Dropped (ex. 2h) / Dropped window")
 @app_commands.describe(duree="Un ✅/❕ qui passe à ❌ à moins de cette durée de la war est Dropped")
 async def war_dropped(interaction: discord.Interaction, duree: str) -> None:

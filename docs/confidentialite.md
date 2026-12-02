@@ -6,19 +6,22 @@ Toadette est un bot Discord développé et hébergé à titre personnel par **ap
 
 ## 1. Données enregistrées
 
-Pour chaque serveur, Toadette enregistre uniquement **les réglages choisis par ses administrateurs** :
+Pour chaque serveur, Toadette enregistre **les réglages choisis par ses administrateurs** :
 
 - l'identifiant du serveur et son fuseau horaire ;
-- les identifiants des salons utilisés (SQ, war, line-up, vocaux, nettoyage, messages d'allumage et d'arrêt, annonces de mise à jour) ;
+- les identifiants des salons utilisés (SQ, war, drops, line-up, vocaux, nettoyage, messages d'allumage et d'arrêt, annonces de mise à jour) ;
 - les heures, durées, titres et textes des messages (rappels, pings, appel des remplaçants, allumage et arrêt), qui peuvent contenir des mentions de rôles ;
 - les noms d'utilisateur Discord autorisés à poster le planning SQ.
 
-Ces réglages sont stockés dans une base de données sur un serveur personnel situé en France. Le bot y garde aussi l'heure de son dernier signe de vie et une empreinte de son code, qui ne contiennent aucune donnée personnelle.
+Il enregistre aussi **les votes aux sondages de war** : identifiant Discord, pseudo et réponse de chaque votant (Discord ne garde pas les clics sur les boutons). Ils sont effacés quand le salon des wars est nettoyé, et au plus tard 7 jours après le sondage.
+
+Ces données sont stockées dans une base de données sur un serveur personnel situé en France. Le bot y garde aussi l'heure de son dernier signe de vie et une empreinte de son code, qui ne contiennent aucune donnée personnelle.
 
 ## 2. Données lues sans être enregistrées
 
 - **Le contenu des messages** des salons configurés, uniquement pour y repérer le planning des events et la line-up des wars. Les messages ne sont pas copiés ni conservés.
-- **Les réactions aux sondages** (qui vote quoi), pour un seul vote par personne, les lobbies et la liste « Copier ». Ces votes restent sur Discord. Le bot n'en garde qu'une copie temporaire en mémoire, effacée à chaque redémarrage.
+- **Les réactions aux sondages SQ** (qui vote quoi), pour un seul vote par personne et les lobbies. Ces votes restent sur Discord. Le bot n'en garde qu'une copie temporaire en mémoire, effacée à chaque redémarrage.
+- **La raison d'un drop** : quand un joueur quitte une war peu avant le début, la raison qu'il écrit est envoyée dans le salon du staff choisi par le serveur, ainsi que son nouveau vote s'il change ensuite d'avis. Le bot ne les garde pas ; ils restent dans ce salon Discord.
 - **Qui est dans les vocaux** réglés pour la line-up, vérifié une seule fois peu avant chaque war pour savoir s'il faut appeler un remplaçant. Cette information n'est pas enregistrée.
 
 ## 3. Ajout du bot sur un serveur
@@ -35,7 +38,7 @@ Aucune donnée n'est vendue, partagée avec des tiers ni utilisée à des fins p
 
 ## 6. Conservation et suppression
 
-Les réglages d'un serveur sont conservés tant que Toadette sert sur ce serveur. Pour les faire supprimer, ou pour toute question sur vos données, contactez **ap0_64** sur Discord ou ouvrez une issue sur [GitHub](https://github.com/AP0-64/Toadette/issues). La demande sera traitée dans les meilleurs délais.
+Les réglages d'un serveur sont conservés tant que Toadette sert sur ce serveur. Les votes aux sondages de war le sont 7 jours au plus. Pour les faire supprimer, ou pour toute question sur vos données, contactez **ap0_64** sur Discord ou ouvrez une issue sur [GitHub](https://github.com/AP0-64/Toadette/issues). La demande sera traitée dans les meilleurs délais.
 
 ## 7. Modifications
 
@@ -53,19 +56,22 @@ Toadette is a Discord bot developed and hosted privately by **ap0_64**. This pag
 
 ## 1. Data stored
 
-For each server, Toadette only stores **the settings chosen by its administrators**:
+For each server, Toadette stores **the settings chosen by its administrators**:
 
 - the server ID and its time zone;
-- the IDs of the channels it uses (SQ, war, line-up, voice channels, cleanup, start and stop messages, update announcements);
+- the IDs of the channels it uses (SQ, war, drops, line-up, voice channels, cleanup, start and stop messages, update announcements);
 - times, durations, titles and texts of messages (reminders, pings, substitute calls, start and stop), which may include role mentions;
 - the Discord usernames allowed to post the SQ schedule.
 
-These settings are kept in a database on a private server located in France. The bot also keeps the time of its last sign of life and a fingerprint of its code there, which contain no personal data.
+It also stores **war poll votes**: each voter's Discord ID, display name and answer (Discord doesn't keep button clicks). They are deleted when the war channel is cleaned up, and at the latest 7 days after the poll.
+
+This data is kept in a database on a private server located in France. The bot also keeps the time of its last sign of life and a fingerprint of its code there, which contain no personal data.
 
 ## 2. Data read but not stored
 
 - **Message content** in configured channels, only to detect event schedules and war line-ups. Messages are not copied or kept.
-- **Poll reactions** (who votes what), to allow one vote per person and to run lobbies and the "Copy" list. Votes stay on Discord. The bot only keeps a temporary copy in memory, cleared whenever it restarts.
+- **SQ poll reactions** (who votes what), to allow one vote per person and to run lobbies. Votes stay on Discord. The bot only keeps a temporary copy in memory, cleared whenever it restarts.
+- **The reason for a drop**: when a player leaves a war shortly before it starts, the reason they write is sent to the staff channel chosen by the server, along with their new vote if they change their mind later. The bot doesn't keep them; they stay in that Discord channel.
 - **Who is in the voice channels** set for the line-up, checked only once shortly before each war to know whether a substitute must be called. This is not stored.
 
 ## 3. When the bot is added to a server
@@ -82,7 +88,7 @@ No data is sold, shared with third parties, or used for advertising. Toadette on
 
 ## 6. Retention and deletion
 
-A server's settings are kept while Toadette is used on that server. To have them deleted, or for any question about your data, contact **ap0_64** on Discord or open an issue on [GitHub](https://github.com/AP0-64/Toadette/issues). Requests are handled as soon as possible.
+A server's settings are kept while Toadette is used on that server. War poll votes are kept 7 days at most. To have them deleted, or for any question about your data, contact **ap0_64** on Discord or open an issue on [GitHub](https://github.com/AP0-64/Toadette/issues). Requests are handled as soon as possible.
 
 ## 7. Changes
 

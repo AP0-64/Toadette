@@ -15,7 +15,7 @@ TOPICS = [
     ("home", "🏠", "Accueil", "Home", "Ce que fait Toadette", "What Toadette does"),
     ("sq", "🎮", "SQ", "SQ", "Planning, sondages, lobbies, pings", "Schedule, polls, lobbies, pings"),
     ("war", "⚔️", "War", "War",
-     "Sondages, Dropped, Copier, rappels, manquants, line-up",
+     "Sondages, drops et raisons, Copier, rappels, manquants, line-up",
      "Polls, Dropped, Copy, reminders, missing players, line-up"),
     ("purge", "🧹", "Nettoyage", "Cleanup", "Salons vidés chaque jour", "Channels emptied every day"),
     ("setup", "⚙️", "Réglages et astuces", "Settings & tips",
@@ -137,12 +137,22 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         )
         add(
             "Votes et Dropped", "Votes and Dropped",
-            "✅ Can / ❕ Can sub / ❔ Not sure / ❌ Can't. Un seul vote par personne.\n"
-            "Un ✅ ou ❕ qui passe à ❌ **moins de 2h** avant la war (par défaut) est affiché en "
-            "**✖️ Dropped**. S'il revote, il sort de Dropped.",
-            "✅ Can / ❕ Can sub / ❔ Not sure / ❌ Can't. One vote per person.\n"
-            "A ✅ or ❕ switching to ❌ **less than 2h** before the war (default) is shown as "
-            "**✖️ Dropped**. Voting again takes them out of Dropped.",
+            "On vote avec les **boutons** sous le sondage : ✅ Can / ❕ Can sub / ❔ Not sure / ❌ Can't. "
+            "Un seul vote par personne. On peut changer de vote, mais pas le retirer.\n"
+            "**Drop** : un ✅ ou ❕ qui clique ❌ **moins de 2h** avant la war (par défaut) passe en "
+            "**✖️ Dropped**. Si le staff a choisi un salon des drops, une **popup demande d'abord "
+            "pourquoi** : la raison est obligatoire, et le drop n'est fait qu'une fois la popup validée "
+            "(la fermer ne change rien). Le staff reçoit alors dans son salon qui drop, quelle war, à "
+            "quelle heure et pourquoi. Un Dropped qui revote ✅, ❕ ou ❔ sort de Dropped, et le staff "
+            "en est aussi prévenu dans ce salon.",
+            "Vote with the **buttons** under the poll: ✅ Can / ❕ Can sub / ❔ Not sure / ❌ Can't. "
+            "One vote per person. You can change your vote, but not remove it.\n"
+            "**Drop**: a ✅ or ❕ who clicks ❌ **less than 2h** before the war (default) becomes "
+            "**✖️ Dropped**. If the staff chose a drops channel, a **popup first asks why**: the "
+            "reason is required, and the drop only happens once the popup is confirmed (closing it "
+            "changes nothing). The staff then get who dropped, which war, when and why in their "
+            "channel. A Dropped player voting ✅, ❕ or ❔ again leaves Dropped, and the staff are told "
+            "in that channel too.",
         )
         add(
             "Bouton Copier", "Copy button",
@@ -177,6 +187,7 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "`/toadette war rappel-ajouter heure texte` / `rappel-retirer heure`.\n"
             "`/toadette war manquants [heure] [joueurs] [max_manquants] [message]` : `heure:off` désactive.\n"
             "`/toadette war dropped duree:` : ex. `2h`, `0` = pas de Dropped.\n"
+            "`/toadette war dropped-salon [salon]` : salon du staff pour les drops (vide = pas de raison).\n"
             "`/toadette war bouton-copier actif:`.\n"
             "Tout se règle aussi dans `/toadette config` → War. Les commandes `lineup-…` sont "
             "expliquées sur la page **📋 Line-up**.",
@@ -188,6 +199,7 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "`/toadette war rappel-ajouter heure texte` / `rappel-retirer heure`.\n"
             "`/toadette war manquants [heure] [joueurs] [max_manquants] [message]`: `heure:off` turns it off.\n"
             "`/toadette war dropped duree:`: e.g. `2h`, `0` = no Dropped.\n"
+            "`/toadette war dropped-salon [salon]`: staff channel for drops (empty = no reason).\n"
             "`/toadette war bouton-copier actif:`.\n"
             "Everything can also be set in `/toadette config` → War. The `lineup-…` commands are "
             "explained on the **📋 Line-up** page.",

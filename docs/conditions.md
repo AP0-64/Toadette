@@ -2,7 +2,7 @@
 
 *Dernière mise à jour : 2 décembre 2026* · [English version below](#terms-of-service)
 
-Toadette est un bot Discord gratuit qui organise des events (sondages de disponibilité SQ et war, lobbies, rappels, remplaçants appelés quand un joueur de la line-up n'est pas en vocal, nettoyage de salons, messages d'allumage et d'arrêt, annonces de mise à jour). Il est développé et hébergé à titre personnel par **ap0_64**.
+Toadette est un bot Discord gratuit qui organise des events (sondages de disponibilité SQ et war, raison demandée pour un drop de dernière minute, lobbies, rappels, remplaçants appelés quand un joueur de la line-up n'est pas en vocal, nettoyage de salons, messages d'allumage et d'arrêt, annonces de mise à jour). Il est développé et hébergé à titre personnel par **ap0_64**.
 
 En ajoutant Toadette à un serveur ou en utilisant ses commandes, vous acceptez les conditions ci-dessous.
 
@@ -11,6 +11,7 @@ En ajoutant Toadette à un serveur ou en utilisant ses commandes, vous acceptez 
 - Toadette doit être utilisé dans le respect des [Conditions d'utilisation](https://discord.com/terms) et des [Règles de la communauté](https://discord.com/guidelines) de Discord.
 - Il est interdit de s'en servir pour harceler, spammer, pinguer en masse de façon abusive ou contourner les règles d'un serveur.
 - Les administrateurs d'un serveur sont responsables des réglages qu'ils choisissent (salons, messages, rôles mentionnés) et des messages que le bot publie en conséquence.
+- Les joueurs qui quittent une war peu avant le début doivent donner une raison, envoyée au staff du serveur : elle ne doit pas contenir d'informations qu'ils ne veulent pas partager avec lui. S'ils changent ensuite d'avis, leur nouveau vote est aussi signalé au staff.
 - Le staff d'un serveur est responsable des line-ups qu'il poste : Toadette pingue les remplaçants qui y sont mentionnés, tirés au hasard, sans vérifier qu'ils sont d'accord.
 
 ## 2. Suppression de messages
@@ -41,7 +42,7 @@ Voir aussi la [Politique de confidentialité](confidentialite.md).
 
 *Last updated: December 2, 2026*
 
-Toadette is a free Discord bot that organizes events (SQ and war availability polls, lobbies, reminders, substitutes called when a line-up player isn't in voice, channel cleanup, start and stop messages, update announcements). It is developed and hosted privately by **ap0_64**.
+Toadette is a free Discord bot that organizes events (SQ and war availability polls, a reason asked for last-minute drops, lobbies, reminders, substitutes called when a line-up player isn't in voice, channel cleanup, start and stop messages, update announcements). It is developed and hosted privately by **ap0_64**.
 
 By adding Toadette to a server or using its commands, you agree to these terms.
 
@@ -50,6 +51,7 @@ By adding Toadette to a server or using its commands, you agree to these terms.
 - Toadette must be used in accordance with Discord's [Terms of Service](https://discord.com/terms) and [Community Guidelines](https://discord.com/guidelines).
 - It must not be used to harass, spam, abuse mass mentions, or get around a server's rules.
 - Server administrators are responsible for the settings they choose (channels, messages, mentioned roles) and for the messages the bot posts as a result.
+- Players who leave a war shortly before it starts must give a reason, which is sent to the server's staff: it should not contain anything they don't want to share with them. If they change their mind later, their new vote is also reported to the staff.
 - A server's staff are responsible for the line-ups they post: Toadette pings the substitutes mentioned there, picked at random, without checking that they agree.
 
 ## 2. Message deletion

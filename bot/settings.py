@@ -56,6 +56,7 @@ class WarSettings:
     max_missing: int = 3
     missing_text: str = "{manquants}"
     copy_button: bool = True  # Bouton Copier sous les sondages
+    drop_channel_id: int | None = None  # Salon du staff : drops avec leur raison (None : pas de raison demandée)
 
 
 LINEUP_TEXT = "{sub} il manque quelqu'un pour la war de {heure}, viens en vocal !"
@@ -154,6 +155,11 @@ def init_db() -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     _db = sqlite3.connect(DB_PATH)
     _db.execute("CREATE TABLE IF NOT EXISTS guilds (guild_id INTEGER PRIMARY KEY, data TEXT NOT NULL)")
+    # Votes des sondages de war (boutons) : Discord ne les garde pas, contrairement aux réactions
+    _db.execute(
+        "CREATE TABLE IF NOT EXISTS war_votes (message_id INTEGER NOT NULL, user_id INTEGER NOT NULL, "
+        "emoji TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (message_id, user_id))"
+    )
     _db.commit()
 
     rows = _db.execute("SELECT data FROM guilds").fetchall()
@@ -164,6 +170,13 @@ def init_db() -> None:
     for (data,) in rows:
         settings = from_dict(json.loads(data))
         _cache[settings.guild_id] = settings
+
+
+def database() -> sqlite3.Connection:
+    """Connexion à la base (après init_db)."""
+    if _db is None:
+        raise RuntimeError("init_db() n'a pas été appelé")
+    return _db
 
 
 def get_settings(guild_id: int) -> GuildSettings:

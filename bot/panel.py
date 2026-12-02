@@ -21,7 +21,7 @@ from .timeutil import (
 
 PANEL_COLOR = 0xF47FFF
 SECTIONS = ("general", "sq", "war", "purge")  # Menu ; la line-up est une page de War
-SECTION_OF = {"lineup": "war"}  # Page -> section du menu
+SECTION_OF = {"lineup": "war", "drops": "war"}  # Page -> section du menu
 _TIME_LINE = re.compile(r"^\s*\d{1,2}\s*([:hH]\s*(\d{2})?)?\s*$")
 
 
@@ -34,6 +34,7 @@ def section_name(section: str, lang: str) -> str:
         "sq": "SQ",
         "war": "War",
         "lineup": tr(lang, "War : line-up", "War: line-up"),
+        "drops": tr(lang, "War : drops", "War: drops"),
         "purge": tr(lang, "Nettoyage", "Cleanup"),
     }[section]
 
@@ -216,8 +217,10 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
             name="Dropped",
             value=tr(
                 lang,
-                f"✅/❕ → ❌ à moins de **{format_duration(war.drop_window)}**",
-                f"✅/❕ → ❌ less than **{format_duration(war.drop_window)}** before",
+                f"✅/❕ → ❌ à moins de **{format_duration(war.drop_window)}**\n"
+                f"{tr(lang, 'Raisons', 'Reasons')} : {channel_text(war.drop_channel_id, lang)}",
+                f"✅/❕ → ❌ less than **{format_duration(war.drop_window)}** before\n"
+                f"Reasons: {channel_text(war.drop_channel_id, lang)}",
             ),
         )
         embed.add_field(
@@ -296,6 +299,32 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
             inline=False,
         )
 
+    elif section == "drops":
+        embed.description = tr(
+            lang,
+            f"Un joueur ✅ ou ❕ qui clique ❌ moins de **{format_duration(war.drop_window)}** avant la "
+            "war passe en ✖️ Dropped. Si un salon est choisi ici, une popup lui demande d'abord "
+            "pourquoi (raison obligatoire) : le drop n'est fait que s'il valide, et le staff reçoit "
+            "dans ce salon qui drop, quelle war, à quelle heure et pourquoi. Sans salon, le drop est "
+            "fait directement, sans raison.",
+            f"A ✅ or ❕ player who clicks ❌ less than **{format_duration(war.drop_window)}** before the "
+            "war becomes ✖️ Dropped. If a channel is chosen here, a popup first asks why (reason "
+            "required): the drop only happens once confirmed, and the staff get who dropped, which "
+            "war, when and why in this channel. With no channel, the drop happens right away, with "
+            "no reason.",
+        )
+        embed.add_field(
+            name=tr(lang, "Salon des drops", "Drops channel"), value=channel_text(war.drop_channel_id, lang)
+        )
+        embed.add_field(
+            name=tr(lang, "Délai", "Window"),
+            value=tr(
+                lang,
+                f"{format_duration(war.drop_window)} (bouton Horaires & titre de la page War)",
+                f"{format_duration(war.drop_window)} (Times & title button on the War page)",
+            ),
+        )
+
     else:
         embed.description = tr(
             lang,
@@ -372,6 +401,7 @@ class ConfigPanel(discord.ui.View):
             self.add_item(ModalButton(self, self.t("Rappels", "Reminders"), WarRemindersModal, 3))
             self.add_item(ModalButton(self, self.t("Joueurs manquants", "Missing players"), WarMissingModal, 3))
             self.add_item(PageButton(self, "lineup", "📋 Line-up", 3))
+            self.add_item(PageButton(self, "drops", "✖️ Drops", 3))
             self.add_item(DisableButton(self, "war", 4))
             self.add_item(ToggleButton(self, "war", "copy_button", ("Bouton Copier", "Copy button")))
         elif self.section == "lineup":
@@ -380,6 +410,14 @@ class ConfigPanel(discord.ui.View):
             self.add_item(ModalButton(self, self.t("Délai & message", "Timing & message"), LineupModal, 3))
             self.add_item(DisableButton(self, "lineup", 3))
             self.add_item(PageButton(self, "war", self.t("⚔️ Retour à War", "⚔️ Back to War"), 4))
+        elif self.section == "drops":
+            self.add_item(ChannelPicker(
+                self, "war", s.war.drop_channel_id,
+                self.t("Salon où le staff reçoit les drops", "Channel where staff get drops"),
+                attribute="drop_channel_id",
+            ))
+            self.add_item(ClearDropChannelButton(self))
+            self.add_item(PageButton(self, "war", self.t("⚔️ Retour à War", "⚔️ Back to War"), 2))
         else:
             self.add_item(PurgePicker(self))
             self.add_item(ModalButton(self, self.t("Heure", "Time"), PurgeTimeModal, 2))
@@ -460,10 +498,12 @@ class ChannelPicker(discord.ui.ChannelSelect):
     """Salon SQ ou salon des wars."""
 
     def __init__(
-        self, panel: ConfigPanel, section: str, current: int | None, placeholder: str, row: int = 1
+        self, panel: ConfigPanel, section: str, current: int | None, placeholder: str,
+        row: int = 1, attribute: str = "channel_id",
     ) -> None:
         self.panel = panel
         self.section = section
+        self.attribute = attribute
         super().__init__(
             row=row,
             placeholder=placeholder,
@@ -473,7 +513,23 @@ class ChannelPicker(discord.ui.ChannelSelect):
 
     async def callback(self, interaction: discord.Interaction) -> None:
         settings = self.panel.settings
-        getattr(settings, self.section).channel_id = self.values[0].id
+        setattr(getattr(settings, self.section), self.attribute, self.values[0].id)
+        await self.panel.save(interaction, settings)
+
+
+class ClearDropChannelButton(discord.ui.Button):
+    """Plus de salon des drops : plus de raison demandée."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(
+            label=panel.t("Pas de salon (pas de raison)", "No channel (no reason)"),
+            style=discord.ButtonStyle.danger, row=2,
+        )
+        self.panel = panel
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        settings = self.panel.settings
+        settings.war.drop_channel_id = None
         await self.panel.save(interaction, settings)
 
 
