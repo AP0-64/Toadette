@@ -7,23 +7,29 @@ Toadette est un bot Discord gratuit qui organise des events (sondages de disponi
 En ajoutant Toadette à un serveur ou en utilisant ses commandes, vous acceptez les conditions ci-dessous.
 
 ## 1. Utilisation
+
 - Toadette doit être utilisé dans le respect des [Conditions d'utilisation](https://discord.com/terms) et des [Règles de la communauté](https://discord.com/guidelines) de Discord.
 - Il est interdit de s'en servir pour harceler, spammer, pinguer en masse de façon abusive ou contourner les règles d'un serveur.
 - Les administrateurs d'un serveur sont responsables des réglages qu'ils choisissent (salons, messages, rôles mentionnés) et des messages que le bot publie en conséquence.
 
 ## 2. Suppression de messages
+
 Selon les réglages du serveur, Toadette **supprime des messages** : les messages d'un salon SQ antérieurs à un nouveau planning, les salons choisis pour le nettoyage quotidien, ainsi que ses propres sondages, pings et lobbies. Les messages épinglés sont conservés. Ces suppressions sont définitives. En activant ces fonctions, les administrateurs en acceptent les effets.
 
 ## 3. Disponibilité
+
 Toadette est fourni **tel quel**, sans garantie. Il peut être interrompu, modifié ou arrêté à tout moment, notamment pour maintenance. Un rappel prévu pendant une interruption peut être perdu. Le développeur ne peut être tenu responsable d'un dysfonctionnement, d'un message manqué ou supprimé, ni de leurs conséquences.
 
 ## 4. Retrait
+
 Un serveur peut retirer Toadette à tout moment en l'expulsant. Le développeur peut retirer le bot d'un serveur ou en refuser l'accès en cas d'abus.
 
 ## 5. Modifications
+
 Ces conditions peuvent évoluer. La version à jour est toujours disponible sur cette page. Continuer à utiliser Toadette après une modification vaut acceptation.
 
 ## 6. Contact
+
 Discord : **ap0_64** · ou une issue sur [GitHub](https://github.com/AP0-64/botDiscord/issues).
 
 Voir aussi la [Politique de confidentialité](confidentialite.md).
@@ -39,23 +45,29 @@ Toadette is a free Discord bot that organizes events (SQ and war availability po
 By adding Toadette to a server or using its commands, you agree to these terms.
 
 ## 1. Use
+
 - Toadette must be used in accordance with Discord's [Terms of Service](https://discord.com/terms) and [Community Guidelines](https://discord.com/guidelines).
 - It must not be used to harass, spam, abuse mass mentions, or get around a server's rules.
 - Server administrators are responsible for the settings they choose (channels, messages, mentioned roles) and for the messages the bot posts as a result.
 
 ## 2. Message deletion
+
 Depending on the server's settings, Toadette **deletes messages**: messages in an SQ channel older than a new schedule, channels chosen for daily cleanup, and its own polls, pings and lobbies. Pinned messages are kept. Deletions are permanent. By turning these features on, administrators accept their effects.
 
 ## 3. Availability
+
 Toadette is provided **as is**, without any warranty. It may be interrupted, changed or shut down at any time, including for maintenance. A reminder scheduled during downtime may be lost. The developer is not liable for any malfunction, missed or deleted message, or their consequences.
 
 ## 4. Removal
+
 A server can remove Toadette at any time by kicking it. The developer may remove the bot from a server or refuse access in case of abuse.
 
 ## 5. Changes
+
 These terms may change. The current version is always available on this page. Continuing to use Toadette after a change means you accept it.
 
 ## 6. Contact
+
 Discord: **ap0_64** · or open an issue on [GitHub](https://github.com/AP0-64/botDiscord/issues).
 
 See also the [Privacy Policy](confidentialite.md#privacy-policy).

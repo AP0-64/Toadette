@@ -5,7 +5,9 @@
 Toadette est un bot Discord développé et hébergé à titre personnel par **ap0_64**. Cette page explique quelles données il utilise, pourquoi, et comment les faire supprimer.
 
 ## 1. Données enregistrées
+
 Pour chaque serveur, Toadette enregistre uniquement **les réglages choisis par ses administrateurs** :
+
 - l'identifiant du serveur et son fuseau horaire ;
 - les identifiants des salons utilisés (SQ, war, nettoyage) ;
 - les heures, durées, titres et textes des rappels, qui peuvent contenir des mentions de rôles ;
@@ -14,22 +16,28 @@ Pour chaque serveur, Toadette enregistre uniquement **les réglages choisis par 
 Ces réglages sont stockés dans une base de données sur un serveur personnel situé en France.
 
 ## 2. Données lues sans être enregistrées
+
 - **Le contenu des messages** des salons configurés, uniquement pour y repérer le planning des events. Les messages ne sont pas copiés ni conservés.
 - **Les réactions aux sondages** (qui vote quoi), pour un seul vote par personne, les lobbies et la liste « Copier ». Ces votes restent sur Discord. Le bot n'en garde qu'une copie temporaire en mémoire, effacée à chaque redémarrage.
 
 ## 3. Ajout du bot sur un serveur
+
 Quand Toadette est ajouté à un serveur, il lit dans le journal d'audit qui l'a ajouté, pour envoyer à cette personne un message de présentation en privé. Le nom de cette personne et celui du serveur sont aussi signalés au développeur sur son serveur Discord privé.
 
 ## 4. Journaux techniques
+
 Le bot écrit des journaux techniques (démarrage, erreurs). Ils peuvent contenir un nom de serveur ou d'utilisateur lié à une erreur. Ils sont limités en taille et remplacés automatiquement.
 
 ## 5. Partage
+
 Aucune donnée n'est vendue, partagée avec des tiers ni utilisée à des fins publicitaires. Toadette ne fonctionne qu'à travers Discord, qui traite aussi ces données selon sa propre [politique de confidentialité](https://discord.com/privacy).
 
 ## 6. Conservation et suppression
+
 Les réglages d'un serveur sont conservés tant que Toadette sert sur ce serveur. Pour les faire supprimer, ou pour toute question sur vos données, contactez **ap0_64** sur Discord ou ouvrez une issue sur [GitHub](https://github.com/AP0-64/botDiscord/issues). La demande sera traitée dans les meilleurs délais.
 
 ## 7. Modifications
+
 Cette politique peut évoluer. La version à jour est toujours disponible sur cette page.
 
 Voir aussi les [Conditions d'utilisation](conditions.md).
@@ -43,7 +51,9 @@ Voir aussi les [Conditions d'utilisation](conditions.md).
 Toadette is a Discord bot developed and hosted privately by **ap0_64**. This page explains what data it uses, why, and how to have it deleted.
 
 ## 1. Data stored
+
 For each server, Toadette only stores **the settings chosen by its administrators**:
+
 - the server ID and its time zone;
 - the IDs of the channels it uses (SQ, war, cleanup);
 - reminder times, durations, titles and texts, which may include role mentions;
@@ -52,22 +62,28 @@ For each server, Toadette only stores **the settings chosen by its administrator
 These settings are kept in a database on a private server located in France.
 
 ## 2. Data read but not stored
+
 - **Message content** in configured channels, only to detect event schedules. Messages are not copied or kept.
 - **Poll reactions** (who votes what), to allow one vote per person and to run lobbies and the "Copy" list. Votes stay on Discord. The bot only keeps a temporary copy in memory, cleared whenever it restarts.
 
 ## 3. When the bot is added to a server
+
 When Toadette is added to a server, it reads the audit log to find who added it and sends that person a private welcome message. That person's name and the server's name are also reported to the developer on his private Discord server.
 
 ## 4. Technical logs
+
 The bot writes technical logs (startup, errors). They may include a server or user name tied to an error. They are size-limited and overwritten automatically.
 
 ## 5. Sharing
+
 No data is sold, shared with third parties, or used for advertising. Toadette only works through Discord, which also processes this data under its own [privacy policy](https://discord.com/privacy).
 
 ## 6. Retention and deletion
+
 A server's settings are kept while Toadette is used on that server. To have them deleted, or for any question about your data, contact **ap0_64** on Discord or open an issue on [GitHub](https://github.com/AP0-64/botDiscord/issues). Requests are handled as soon as possible.
 
 ## 7. Changes
+
 This policy may change. The current version is always available on this page.
 
 See also the [Terms of Service](conditions.md#terms-of-service).
