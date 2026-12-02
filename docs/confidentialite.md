@@ -9,11 +9,11 @@ Toadette est un bot Discord développé et hébergé à titre personnel par **ap
 Pour chaque serveur, Toadette enregistre uniquement **les réglages choisis par ses administrateurs** :
 
 - l'identifiant du serveur et son fuseau horaire ;
-- les identifiants des salons utilisés (SQ, war, line-up, vocaux, nettoyage, messages d'allumage et d'arrêt) ;
+- les identifiants des salons utilisés (SQ, war, line-up, vocaux, nettoyage, messages d'allumage et d'arrêt, annonces de mise à jour) ;
 - les heures, durées, titres et textes des messages (rappels, pings, appel des remplaçants, allumage et arrêt), qui peuvent contenir des mentions de rôles ;
 - les noms d'utilisateur Discord autorisés à poster le planning SQ.
 
-Ces réglages sont stockés dans une base de données sur un serveur personnel situé en France. Le bot y garde aussi l'heure de son dernier signe de vie, qui ne contient aucune donnée personnelle.
+Ces réglages sont stockés dans une base de données sur un serveur personnel situé en France. Le bot y garde aussi l'heure de son dernier signe de vie et une empreinte de son code, qui ne contiennent aucune donnée personnelle.
 
 ## 2. Données lues sans être enregistrées
 
@@ -56,11 +56,11 @@ Toadette is a Discord bot developed and hosted privately by **ap0_64**. This pag
 For each server, Toadette only stores **the settings chosen by its administrators**:
 
 - the server ID and its time zone;
-- the IDs of the channels it uses (SQ, war, line-up, voice channels, cleanup, start and stop messages);
+- the IDs of the channels it uses (SQ, war, line-up, voice channels, cleanup, start and stop messages, update announcements);
 - times, durations, titles and texts of messages (reminders, pings, substitute calls, start and stop), which may include role mentions;
 - the Discord usernames allowed to post the SQ schedule.
 
-These settings are kept in a database on a private server located in France. The bot also keeps the time of its last sign of life there, which contains no personal data.
+These settings are kept in a database on a private server located in France. The bot also keeps the time of its last sign of life and a fingerprint of its code there, which contain no personal data.
 
 ## 2. Data read but not stored
 

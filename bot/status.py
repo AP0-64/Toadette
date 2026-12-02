@@ -19,8 +19,10 @@ import discord
 
 from .client import client
 from .config import ALERT_CHANNEL_ID
+from .config import status_messages_enabled as enabled
 from .polls import resolve_channel
 from .settings import DB_PATH, all_settings
+from .updates import announce_update
 
 # Temps maximum pour envoyer les messages d'arrêt (docker stop tue au bout de 10 s)
 OFFLINE_TIMEOUT = 8
@@ -35,11 +37,6 @@ _owner_id: int | None = None
 
 
 # --- Signe de vie -------------------------------------------------------------
-
-def enabled() -> bool:
-    """Messages d'état et alertes actifs ? (lu à chaque fois : .env est chargé après l'import)"""
-    return os.getenv("TOADETTE_STATUS_MESSAGES", "").strip().lower() in {"1", "true", "yes", "oui"}
-
 
 def read_previous_run() -> None:
     """Au lancement, avant tout : le lancement précédent s'est-il arrêté brutalement ?"""
@@ -146,6 +143,7 @@ async def on_startup() -> None:
         )
         await announce(online=False)
     await announce(online=True)
+    await announce_update()
 
 
 async def on_clean_stop() -> None:

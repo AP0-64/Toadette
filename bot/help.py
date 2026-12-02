@@ -313,6 +313,17 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "Also in `/toadette config` → General.",
         )
         add(
+            "Annonces de mise à jour", "Update announcements",
+            "Quand Toadette est mis à jour, il l'annonce dans le salon choisi (« 🆕 Toadette a été mis "
+            "à jour ! ») avec la liste des nouveautés, dans la langue choisie.\n"
+            "`/toadette general mises-a-jour [salon] [langue]` : sans salon, plus d'annonce. "
+            "Aussi dans `/toadette config` → Général.",
+            "When Toadette is updated, it announces it in the chosen channel (\"🆕 Toadette has been "
+            "updated!\") with the list of new features, in the chosen language.\n"
+            "`/toadette general mises-a-jour [salon] [langue]`: with no channel, no announcement. "
+            "Also in `/toadette config` → General.",
+        )
+        add(
             "Heures et durées", "Times and durations",
             "Toutes les heures sont celles du **fuseau du serveur** (`/toadette general fuseau fuseau:`, "
             "Europe/Paris par défaut).\n"
@@ -371,9 +382,9 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         )
         add(
             "⚙️ Réglages et astuces", "⚙️ Settings & tips",
-            "`/toadette config` (réservé à **Gérer le serveur**), messages d'allumage et d'arrêt, "
+            "`/toadette config` (réservé à **Gérer le serveur**), messages d'allumage et d'arrêt, annonces de mise à jour, "
             "formats des heures et des messages, comment tout désactiver.",
-            "`/toadette config` (needs **Manage Server**), start and stop messages, time and message "
+            "`/toadette config` (needs **Manage Server**), start and stop messages, update announcements, time and message "
             "formats, how to turn things off.",
         )
     embed.set_footer(text=t(

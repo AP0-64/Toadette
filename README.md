@@ -36,6 +36,7 @@ Toutes répondent en privé (seul celui qui tape la commande voit la réponse), 
 | `/toadette config` | Panneau : menu de section (Général, SQ, War, Nettoyage), choix des salons, boutons qui ouvrent des formulaires. La line-up se règle depuis War (bouton 📋 Line-up) |
 | `/toadette general fuseau` | Fuseau horaire du serveur (autocomplétion). Toutes les heures du serveur sont dans ce fuseau |
 | `/toadette general statut [salon] [allumage] [arret]` | Salon où le bot écrit quand il s'allume et quand il s'éteint (sans salon : aucun message), et les textes |
+| `/toadette general mises-a-jour [salon] [langue]` | Salon et langue des annonces de mise à jour (sans salon : aucune annonce) |
 | `/toadette sq salon` `langue` `auteurs` `delais` `inscription` `ping-ajouter` `ping-retirer` `options` | Réglages SQ |
 | `/toadette war salon` `langue` `titre` `horaires` `heure-sondages` `rappel-ajouter` `rappel-retirer` `manquants` `dropped` `bouton-copier` | Réglages war |
 | `/toadette war lineup-salon` `lineup-vocaux` `lineup-reglages` | Line-up de war : subs pingés quand un joueur n'est pas en vocal |
@@ -43,7 +44,7 @@ Toutes répondent en privé (seul celui qui tape la commande voit la réponse), 
 
 - Heures : `20`, `20h30`, `23:35`. Durées : `24h`, `1h30`, `90m`. `off` comme heure désactive.
 - Dans un message : `@Rôle` devient une vraie mention, `\n` un retour à la ligne (commandes). Dans le panneau, le formulaire accepte plusieurs lignes : chaque message commence par une ligne avec l'heure seule.
-- `/toadette sq salon`, `/toadette war salon`, `/toadette war lineup-salon` ou `/toadette general statut` sans salon désactive la fonction.
+- `/toadette sq salon`, `/toadette war salon`, `/toadette war lineup-salon`, `/toadette general statut` ou `/toadette general mises-a-jour` sans salon désactive la fonction.
 - Désactivable aussi : le vidage du salon SQ à chaque planning et la suppression des pings (`/toadette sq options`), le bouton Copier (`/toadette war bouton-copier`), les lobbies (`/toadette sq delais lobby:0`), le Dropped (`/toadette war dropped 0`), le message des joueurs manquants (`/toadette war manquants heure:off`), le nettoyage (`/toadette nettoyage heure off`). Dans `/toadette config`, ce sont les boutons verts/gris de la dernière ligne.
 
 ## SQ
@@ -125,6 +126,21 @@ Selon la façon dont le bot s'arrête :
 
 L'alerte est envoyée dans `ALERT_CHANNEL_ID` ([bot/config.py](bot/config.py)) et pinge le propriétaire du bot (portail développeur). Pour reconnaître un arrêt brutal, le bot écrit chaque minute l'heure dans `data/heartbeat` et efface ce fichier quand il s'arrête proprement : s'il le retrouve en démarrant, c'est qu'il a été coupé. Pendant l'arrêt, un deuxième Ctrl+C coupe tout de suite.
 
+## Annonces de mise à jour
+
+Chaque serveur peut choisir un salon et une langue (`/toadette general mises-a-jour` ou `/toadette config` → Général) pour être prévenu des mises à jour :
+
+```txt
+🆕 Toadette a été mis à jour !
+• Line-up de war : …
+Détails : /toadette help
+```
+
+- **Dès qu'un serveur choisit son salon**, Toadette y poste les nouveautés de la dernière version.
+- **Ensuite, à chaque mise à jour**, il y poste les nouveautés. Le bot repère seul qu'il a été mis à jour : au démarrage, il compare une empreinte de son code (`bot/*.py`) à celle qu'il a annoncée à chaque serveur (gardée dans les réglages du serveur).
+- Les nouveautés viennent de [bot/changelog.py](bot/changelog.py). **À chaque mise à jour, ajouter une entrée en haut de `CHANGELOG`** (identifiant unique, texte français et anglais) avant de déployer. Seules les entrées que le serveur n'a pas encore reçues sont envoyées (3 au plus). Sans nouvelle entrée, le message dit « Corrections et améliorations. »
+- Comme les messages d'allumage, rien n'est annoncé sans `TOADETTE_STATUS_MESSAGES=1`, donc seulement depuis le Docker du NAS.
+
 ## Ajout sur un serveur
 
 Quand le bot est ajouté sur un serveur :
@@ -142,7 +158,7 @@ Quand le bot est ajouté sur un serveur :
 | --- | --- |
 | Voir les logs du serveur | Savoir qui a ajouté le bot, pour lui écrire en privé |
 | Voir les salons | Voir les messages et réactions, et qui est dans les vocaux de la line-up (le bot doit voir ces vocaux) |
-| Envoyer des messages | Poster les sondages, les rappels, les pings des remplaçants et les messages d'allumage et d'arrêt |
+| Envoyer des messages | Poster les sondages, les rappels, les pings des remplaçants, les messages d'allumage et d'arrêt et les annonces de mise à jour |
 | Créer des fils privés | Créer le lobby |
 | Envoyer des messages dans les fils | Écrire dans le lobby |
 | Gérer les messages | Retirer l'ancien vote, vider les salons |
@@ -163,6 +179,8 @@ Quand le bot est ajouté sur un serveur :
 | [bot/commands.py](bot/commands.py) | Commandes slash, toutes sous `/toadette` |
 | [bot/help.py](bot/help.py) | Pages de `/toadette help` et leur menu |
 | [bot/status.py](bot/status.py) | Messages d'allumage et d'arrêt, signe de vie, alertes de plantage |
+| [bot/updates.py](bot/updates.py) | Détection des mises à jour et annonce |
+| [bot/changelog.py](bot/changelog.py) | Journal des nouveautés annoncées |
 | [bot/panel.py](bot/panel.py) | Panneau `/toadette config` : menus et formulaires |
 | [bot/client.py](bot/client.py) | Client Discord et arbre des commandes partagés |
 | [bot/state.py](bot/state.py) | Relecture de l'état sur Discord (planning, sondages, lobbies, pings) |

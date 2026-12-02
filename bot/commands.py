@@ -197,6 +197,31 @@ async def general_status(
         await done(interaction, settings, "general", "Plus de message d'allumage ni d'arrêt.", "No more start or stop messages.")
 
 
+@general.command(name="mises-a-jour", description="Salon des annonces de mise à jour / Update announcements")
+@app_commands.describe(
+    salon="Salon des annonces (vide = aucune annonce) / Channel (empty = none)",
+    langue="Langue des annonces / Announcement language",
+)
+@app_commands.choices(langue=LANGUAGE_CHOICES)
+async def general_updates(
+    interaction: discord.Interaction,
+    salon: discord.TextChannel | None = None,
+    langue: app_commands.Choice[str] | None = None,
+) -> None:
+    """Salon et langue des annonces de mise à jour."""
+    settings = settings_of(interaction)
+    settings.updates.channel_id = salon.id if salon else None
+    if langue:
+        settings.updates.language = langue.value
+    if salon:
+        await done(
+            interaction, settings, "general",
+            f"Mises à jour annoncées dans {salon.mention}.", f"Updates announced in {salon.mention}.",
+        )
+    else:
+        await done(interaction, settings, "general", "Plus d'annonce de mise à jour.", "No more update announcements.")
+
+
 @general_timezone.autocomplete("fuseau")
 async def timezone_autocomplete(
     _interaction: discord.Interaction, current: str

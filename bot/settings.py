@@ -88,6 +88,15 @@ class StatusSettings:
 
 
 @dataclass
+class UpdateSettings:
+    """Annonce des mises à jour du bot."""
+    channel_id: int | None = None  # None : pas d'annonce
+    language: str = "fr"  # Clé de LANGUAGES
+    seen: str | None = None  # Empreinte du code déjà annoncée à ce serveur
+    seen_changelog: str | None = None  # Dernière entrée du journal déjà annoncée
+
+
+@dataclass
 class GuildSettings:
     """Tous les réglages d'un serveur."""
     guild_id: int
@@ -97,6 +106,7 @@ class GuildSettings:
     purge: PurgeSettings = field(default_factory=PurgeSettings)
     lineup: LineupSettings = field(default_factory=LineupSettings)
     status: StatusSettings = field(default_factory=StatusSettings)
+    updates: UpdateSettings = field(default_factory=UpdateSettings)
 
 
 def _build(cls, data: dict[str, Any]):
@@ -128,6 +138,7 @@ def from_dict(data: dict[str, Any]) -> GuildSettings:
             else initial_lineup(data["guild_id"])
         ),
         status=_build(StatusSettings, data.get("status", {})),
+        updates=_build(UpdateSettings, data.get("updates", {})),
     )
 
 

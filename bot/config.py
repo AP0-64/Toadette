@@ -3,6 +3,7 @@
 Ce qui se règle par serveur (salons, heures, messages, durées…) est dans
 settings.py et se modifie avec /toadette config ou les commandes /toadette.
 """
+import os
 import re
 
 # \3 garantit que les deux timestamps (F et R) sont bien identiques
@@ -22,6 +23,15 @@ HISTORY_LIMIT = 200
 # Salon (serveur du propriétaire) prévenu quand le bot est ajouté sur un serveur
 # https://discord.com/channels/1493980197773643990/1577453121704296539
 JOIN_LOG_CHANNEL_ID = 1577453121704296539
+def status_messages_enabled() -> bool:
+    """Messages d'allumage / d'arrêt, alertes et annonces de mise à jour actifs ?
+
+    Seulement avec TOADETTE_STATUS_MESSAGES=1 (mis dans compose.yaml : Docker du NAS).
+    Lu à chaque fois, car .env est chargé après l'import.
+    """
+    return os.getenv("TOADETTE_STATUS_MESSAGES", "").strip().lower() in {"1", "true", "yes", "oui"}
+
+
 # Salon (serveur du propriétaire) alerté quand le bot plante ou s'est arrêté brutalement
 ALERT_CHANNEL_ID = 1577453121704296539
 

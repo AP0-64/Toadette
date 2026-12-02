@@ -2,7 +2,7 @@
 
 *Dernière mise à jour : 2 décembre 2026* · [English version below](#terms-of-service)
 
-Toadette est un bot Discord gratuit qui organise des events (sondages de disponibilité SQ et war, lobbies, rappels, remplaçants appelés quand un joueur de la line-up n'est pas en vocal, nettoyage de salons, messages d'allumage et d'arrêt). Il est développé et hébergé à titre personnel par **ap0_64**.
+Toadette est un bot Discord gratuit qui organise des events (sondages de disponibilité SQ et war, lobbies, rappels, remplaçants appelés quand un joueur de la line-up n'est pas en vocal, nettoyage de salons, messages d'allumage et d'arrêt, annonces de mise à jour). Il est développé et hébergé à titre personnel par **ap0_64**.
 
 En ajoutant Toadette à un serveur ou en utilisant ses commandes, vous acceptez les conditions ci-dessous.
 
@@ -41,7 +41,7 @@ Voir aussi la [Politique de confidentialité](confidentialite.md).
 
 *Last updated: December 2, 2026*
 
-Toadette is a free Discord bot that organizes events (SQ and war availability polls, lobbies, reminders, substitutes called when a line-up player isn't in voice, channel cleanup, start and stop messages). It is developed and hosted privately by **ap0_64**.
+Toadette is a free Discord bot that organizes events (SQ and war availability polls, lobbies, reminders, substitutes called when a line-up player isn't in voice, channel cleanup, start and stop messages, update announcements). It is developed and hosted privately by **ap0_64**.
 
 By adding Toadette to a server or using its commands, you agree to these terms.
 

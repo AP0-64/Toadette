@@ -120,6 +120,14 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
             ),
             inline=False,
         )
+        embed.add_field(
+            name=tr(lang, "Annonces de mise à jour", "Update announcements"),
+            value=(
+                f"<#{settings.updates.channel_id}> ({LANGUAGES[settings.updates.language]})"
+                if settings.updates.channel_id else tr(lang, "❌ désactivé", "❌ off")
+            ),
+            inline=False,
+        )
         embed.add_field(name="SQ", value=channel_text(sq.channel_id, lang))
         embed.add_field(
             name="War",
@@ -342,6 +350,12 @@ class ConfigPanel(discord.ui.View):
             self.add_item(ModalButton(self, self.t("Fuseau horaire", "Time zone"), TimezoneModal, 2))
             self.add_item(ModalButton(self, self.t("Messages d'allumage / d'arrêt", "Start / stop messages"), StatusModal, 2))
             self.add_item(DisableButton(self, "status", 2, self.t("Pas de message d'état", "No start / stop message")))
+            self.add_item(DisableButton(self, "updates", 2, self.t("Pas d'annonce de mise à jour", "No update announcement")))
+            self.add_item(ChannelPicker(
+                self, "updates", s.updates.channel_id,
+                self.t("Salon des annonces de mise à jour", "Update announcements channel"), row=3,
+            ))
+            self.add_item(LanguageSelect(self, "updates", s.updates.language, row=4))
         elif self.section == "sq":
             self.add_item(ChannelPicker(self, "sq", s.sq.channel_id, self.t("Salon SQ", "SQ channel")))
             self.add_item(LanguageSelect(self, "sq", s.sq.language))
@@ -388,7 +402,12 @@ class ConfigPanel(discord.ui.View):
 
 
 async def after_change(settings: GuildSettings, section: str) -> None:
-    """Effets immédiats d'un changement : les sondages de war manquants sont postés."""
+    """Effets immédiats d'un changement : sondages de war manquants, annonce de mise à jour."""
+    if section == "general":
+        # Salon des mises à jour choisi : il reçoit tout de suite la dernière version
+        # pylint: disable-next=import-outside-toplevel
+        from .updates import announce_to
+        await announce_to(settings)
     if section == "war":
         # pylint: disable-next=import-outside-toplevel
         from .war import post_war_polls, refresh_copy_buttons
@@ -440,11 +459,13 @@ class PageButton(discord.ui.Button):
 class ChannelPicker(discord.ui.ChannelSelect):
     """Salon SQ ou salon des wars."""
 
-    def __init__(self, panel: ConfigPanel, section: str, current: int | None, placeholder: str) -> None:
+    def __init__(
+        self, panel: ConfigPanel, section: str, current: int | None, placeholder: str, row: int = 1
+    ) -> None:
         self.panel = panel
         self.section = section
         super().__init__(
-            row=1,
+            row=row,
             placeholder=placeholder,
             channel_types=[discord.ChannelType.text],
             default_values=[discord.Object(id=current)] if current else [],
@@ -501,11 +522,11 @@ class VoicePicker(discord.ui.ChannelSelect):
 class LanguageSelect(discord.ui.Select):
     """Langue des messages de la section."""
 
-    def __init__(self, panel: ConfigPanel, section: str, current: str) -> None:
+    def __init__(self, panel: ConfigPanel, section: str, current: str, row: int = 2) -> None:
         self.panel = panel
         self.section = section
         super().__init__(
-            row=2,
+            row=row,
             options=[
                 discord.SelectOption(label=label, value=value, default=value == current)
                 for value, label in LANGUAGES.items()
