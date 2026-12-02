@@ -88,7 +88,7 @@ Toadette organise les events de ton serveur :
 - **Nettoyage** : vide les salons de ton choix chaque jour à l'heure de ton choix.
 
 Pour l'instant elle ne fait rien : tout est désactivé tant que tu n'as pas choisi les salons.
-➡️ Sur ton serveur, tape **/config** pour tout régler dans un panneau, ou **/help** pour voir les commandes.
+➡️ Sur ton serveur, tape **/toadette config** pour tout régler dans un panneau, ou **/toadette help** pour voir les commandes.
 
 Seuls les membres avec la permission « Gérer le serveur » peuvent changer les réglages.
 
@@ -102,7 +102,7 @@ Toadette runs your server's events:
 - **Cleanup**: empties the channels you choose every day at the time you choose.
 
 For now she does nothing: everything stays off until you pick the channels.
-➡️ On your server, type **/config** to set everything up in a panel, or **/help** to see the commands.
+➡️ On your server, type **/toadette config** to set everything up in a panel, or **/toadette help** to see the commands.
 
 Only members with the "Manage Server" permission can change the settings.
 """

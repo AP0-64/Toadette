@@ -1,7 +1,8 @@
-"""Commandes slash : /help, /config (panneau) et un réglage par commande.
+"""Commandes slash, toutes sous /toadette (aucun conflit avec les commandes d'autres bots).
 
-Toutes les commandes de réglage sont réservées par défaut aux membres qui ont
-« Gérer le serveur » (modifiable par chaque serveur dans Paramètres → Intégrations).
+/toadette help est ouvert à tous. /toadette config et les réglages sont réservés
+aux membres qui ont « Gérer le serveur » : vérifié par le bot, car Discord ne
+règle les permissions par défaut que pour /toadette en entier.
 """
 import zoneinfo
 
@@ -14,7 +15,6 @@ from .settings import LANGUAGES, GuildSettings, Reminder, get_settings, save_set
 from .text import resolve_mentions, tr, ui_language
 from .timeutil import format_duration, is_timezone, parse_duration, parse_time, parse_times
 
-MANAGE = discord.Permissions(manage_guild=True)
 LANGUAGE_CHOICES = [app_commands.Choice(name=label, value=value) for value, label in LANGUAGES.items()]
 OFF_WORDS = {"off", "non", "aucun", "none", "désactivé", "desactive"}
 _timezones: list[str] = []
@@ -79,12 +79,12 @@ def help_embed(lang: str) -> discord.Embed:
     embed = discord.Embed(title="Toadette", color=PANEL_COLOR)
     embed.description = tr(
         lang,
-        "Toadette organise les events du serveur. Tout se règle avec **/config** "
+        "Toadette organise les events du serveur. Tout se règle avec **/toadette config** "
         "(panneau avec menus) ou avec les commandes ci-dessous, une par réglage. "
-        "Les heures sont celles du fuseau du serveur (`/general fuseau`).",
-        "Toadette runs the server's events. Everything is set up with **/config** "
+        "Les heures sont celles du fuseau du serveur (`/toadette general fuseau`).",
+        "Toadette runs the server's events. Everything is set up with **/toadette config** "
         "(a panel with menus) or with the commands below, one per setting. "
-        "Times use the server's time zone (`/general fuseau`).",
+        "Times use the server's time zone (`/toadette general fuseau`).",
     )
     embed.add_field(
         name="SQ",
@@ -94,14 +94,14 @@ def help_embed(lang: str) -> discord.Embed:
             "le salon est vidé, puis pour chaque event : sondage ✅ ❓ ❌, lobby privé "
             "pour les ✅, et suppression des deux après l'event. Des pings peuvent être "
             "envoyés chaque jour ; ils s'effacent quand plus aucun sondage n'est au-dessus.\n"
-            "`/sq salon` `/sq langue` `/sq auteurs` `/sq delais` `/sq inscription` "
-            "`/sq ping-ajouter` `/sq ping-retirer` `/sq options`",
+            "`/toadette sq salon` `/toadette sq langue` `/toadette sq auteurs` `/toadette sq delais` `/toadette sq inscription` "
+            "`/toadette sq ping-ajouter` `/toadette sq ping-retirer` `/toadette sq options`",
             "When the schedule is posted in the SQ channel (by an allowed author), the "
             "channel is emptied, then for each event: a ✅ ❓ ❌ poll, a private lobby for "
             "the ✅, and both are deleted after the event. Daily pings can be sent; they "
             "are removed once no poll is left above them.\n"
-            "`/sq salon` `/sq langue` `/sq auteurs` `/sq delais` `/sq inscription` "
-            "`/sq ping-ajouter` `/sq ping-retirer` `/sq options`",
+            "`/toadette sq salon` `/toadette sq langue` `/toadette sq auteurs` `/toadette sq delais` `/toadette sq inscription` "
+            "`/toadette sq ping-ajouter` `/toadette sq ping-retirer` `/toadette sq options`",
         ),
         inline=False,
     )
@@ -113,15 +113,15 @@ def help_embed(lang: str) -> discord.Embed:
             "❌ Can't). Un ✅/❕ qui passe à ❌ peu avant la war est marqué Dropped. "
             "Bouton **Copier** pour récupérer les noms. Rappels programmés, et message "
             "des joueurs manquants.\n"
-            "`/war salon` `/war langue` `/war titre` `/war horaires` `/war heure-sondages` "
-            "`/war rappel-ajouter` `/war rappel-retirer` `/war manquants` `/war dropped` "
-            "`/war bouton-copier`",
+            "`/toadette war salon` `/toadette war langue` `/toadette war titre` `/toadette war horaires` `/toadette war heure-sondages` "
+            "`/toadette war rappel-ajouter` `/toadette war rappel-retirer` `/toadette war manquants` `/toadette war dropped` "
+            "`/toadette war bouton-copier`",
             "Every day, one poll per war time (✅ Can, ❕ Can sub, ❔ Not sure, ❌ Can't). "
             "A ✅/❕ switching to ❌ shortly before the war is marked Dropped. **Copy** "
             "button to grab the names. Scheduled reminders, and a missing players message.\n"
-            "`/war salon` `/war langue` `/war titre` `/war horaires` `/war heure-sondages` "
-            "`/war rappel-ajouter` `/war rappel-retirer` `/war manquants` `/war dropped` "
-            "`/war bouton-copier`",
+            "`/toadette war salon` `/toadette war langue` `/toadette war titre` `/toadette war horaires` `/toadette war heure-sondages` "
+            "`/toadette war rappel-ajouter` `/toadette war rappel-retirer` `/toadette war manquants` `/toadette war dropped` "
+            "`/toadette war bouton-copier`",
         ),
         inline=False,
     )
@@ -130,9 +130,9 @@ def help_embed(lang: str) -> discord.Embed:
         value=tr(
             lang,
             "Vide des salons chaque jour (les messages épinglés restent).\n"
-            "`/nettoyage ajouter` `/nettoyage retirer` `/nettoyage heure`",
+            "`/toadette nettoyage ajouter` `/toadette nettoyage retirer` `/toadette nettoyage heure`",
             "Empties channels every day (pinned messages stay).\n"
-            "`/nettoyage ajouter` `/nettoyage retirer` `/nettoyage heure`",
+            "`/toadette nettoyage ajouter` `/toadette nettoyage retirer` `/toadette nettoyage heure`",
         ),
         inline=False,
     )
@@ -142,37 +142,80 @@ def help_embed(lang: str) -> discord.Embed:
             lang,
             "Heures : `20`, `20h30`, `23:35`. Durées : `24h`, `1h30`, `90m`.\n"
             "Dans un message, `@Rôle` devient une mention et `\\n` un retour à la ligne.\n"
-            "Pour désactiver : `/sq salon` ou `/war salon` sans salon, ou `off` comme heure.",
+            "Pour désactiver : `/toadette sq salon` ou `/toadette war salon` sans salon, ou `off` comme heure.",
             "Times: `20`, `20h30`, `23:35`. Durations: `24h`, `1h30`, `90m`.\n"
             "In a message, `@Role` becomes a mention and `\\n` a line break.\n"
-            "To turn off: `/sq salon` or `/war salon` with no channel, or `off` as the time.",
+            "To turn off: `/toadette sq salon` or `/toadette war salon` with no channel, or `off` as the time.",
         ),
         inline=False,
     )
     return embed
 
 
-@tree.command(name="help", description="Ce que fait Toadette et ses commandes / What Toadette does")
+# --- Groupes et droits -------------------------------------------------------
+
+def can_manage(interaction: discord.Interaction) -> bool:
+    """La personne a-t-elle « Gérer le serveur » ?"""
+    return interaction.permissions.manage_guild
+
+
+async def refuse(interaction: discord.Interaction) -> None:
+    """Réponse aux membres sans « Gérer le serveur »."""
+    await fail(
+        interaction,
+        "Il faut la permission « Gérer le serveur » pour changer les réglages de Toadette.",
+        "You need the \"Manage Server\" permission to change Toadette's settings.",
+    )
+
+
+class SettingsGroup(app_commands.Group):
+    """Sous-groupe de réglages : réservé à « Gérer le serveur »."""
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if can_manage(interaction):
+            return True
+        await refuse(interaction)
+        return False
+
+
+@tree.error
+async def on_command_error(
+    interaction: discord.Interaction, error: app_commands.AppCommandError
+) -> None:
+    """Refus déjà expliqué par interaction_check : rien à afficher. Le reste est journalisé."""
+    if isinstance(error, app_commands.CheckFailure):
+        return
+    print(f"Erreur dans la commande {interaction.command and interaction.command.qualified_name} : {error}")
+    if not interaction.response.is_done():
+        await fail(interaction, "Une erreur est survenue.", "Something went wrong.")
+
+
+toadette = app_commands.Group(
+    name="toadette", description="Toadette : aide et réglages / help and settings", guild_only=True,
+)
+
+
+@toadette.command(name="help", description="Ce que fait Toadette et ses commandes / What Toadette does")
 async def help_command(interaction: discord.Interaction) -> None:
     """Aide, visible seulement par la personne."""
     await interaction.response.send_message(embed=help_embed(ui_language(interaction)), ephemeral=True)
 
 
-@tree.command(name="config", description="Panneau de réglages de Toadette / Toadette settings panel")
-@app_commands.guild_only()
-@app_commands.default_permissions(manage_guild=True)
+@toadette.command(name="config", description="Panneau de réglages de Toadette / Toadette settings panel")
 async def config_command(interaction: discord.Interaction) -> None:
     """Ouvre le panneau, visible seulement par la personne."""
     assert interaction.guild is not None
+    if not can_manage(interaction):
+        await refuse(interaction)
+        return
     panel = ConfigPanel(interaction.guild, ui_language(interaction))
     await interaction.response.send_message(embed=panel.embed(), view=panel, ephemeral=True)
 
 
 # --- /general -----------------------------------------------------------------
 
-general = app_commands.Group(
-    name="general", description="Réglages généraux / General settings",
-    guild_only=True, default_permissions=MANAGE,
+general = SettingsGroup(
+    name="general", description="Réglages généraux / General settings", parent=toadette,
 )
 
 
@@ -201,9 +244,7 @@ async def timezone_autocomplete(
 
 # --- /sq ----------------------------------------------------------------------
 
-sq_group = app_commands.Group(
-    name="sq", description="Réglages des SQ / SQ settings", guild_only=True, default_permissions=MANAGE,
-)
+sq_group = SettingsGroup(name="sq", description="Réglages des SQ / SQ settings", parent=toadette)
 
 
 @sq_group.command(name="salon", description="Salon des SQ (vide = désactiver) / SQ channel (empty = off)")
@@ -334,9 +375,7 @@ async def sq_ping_autocomplete(interaction: discord.Interaction, current: str) -
 
 # --- /war ---------------------------------------------------------------------
 
-war_group = app_commands.Group(
-    name="war", description="Réglages des wars / War settings", guild_only=True, default_permissions=MANAGE,
-)
+war_group = SettingsGroup(name="war", description="Réglages des wars / War settings", parent=toadette)
 
 
 @war_group.command(name="salon", description="Salon des wars (vide = désactiver) / War channel (empty = off)")
@@ -494,9 +533,8 @@ async def war_dropped(interaction: discord.Interaction, duree: str) -> None:
 
 # --- /nettoyage ---------------------------------------------------------------
 
-purge_group = app_commands.Group(
-    name="nettoyage", description="Salons vidés chaque jour / Channels emptied daily",
-    guild_only=True, default_permissions=MANAGE,
+purge_group = SettingsGroup(
+    name="nettoyage", description="Salons vidés chaque jour / Channels emptied daily", parent=toadette,
 )
 
 
@@ -537,5 +575,4 @@ async def purge_time(interaction: discord.Interaction, heure: str) -> None:
     await done(interaction, settings, "purge", f"Nettoyage à {settings.purge.time}.", f"Cleanup at {settings.purge.time}.")
 
 
-for group in (general, sq_group, war_group, purge_group):
-    tree.add_command(group)
+tree.add_command(toadette)

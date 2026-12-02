@@ -1,4 +1,4 @@
-"""Panneau /config : voir et modifier les réglages du serveur avec menus et formulaires.
+"""Panneau /toadette config : voir et modifier les réglages du serveur avec menus et formulaires.
 
 Le panneau n'est visible que par la personne qui l'a ouvert. Chaque modification
 est enregistrée tout de suite.
@@ -484,8 +484,8 @@ class TimezoneModal(PanelModal):
         name = self.tz.value.strip()
         if not is_timezone(name):
             await send_error(interaction, self.panel.t(
-                f"Fuseau inconnu : `{name}`. Utilise /general fuseau pour avoir la liste.",
-                f"Unknown time zone: `{name}`. Use /general fuseau to get the list.",
+                f"Fuseau inconnu : `{name}`. Utilise /toadette general fuseau pour avoir la liste.",
+                f"Unknown time zone: `{name}`. Use /toadette general fuseau to get the list.",
             ))
             return
         settings = self.panel.settings

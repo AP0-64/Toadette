@@ -1,7 +1,7 @@
 """Constantes communes à tous les serveurs.
 
 Ce qui se règle par serveur (salons, heures, messages, durées…) est dans
-settings.py et se modifie avec /config ou les commandes.
+settings.py et se modifie avec /toadette config ou les commandes /toadette.
 """
 import re
 
