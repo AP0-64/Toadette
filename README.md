@@ -128,3 +128,12 @@ Quand le bot est ajouté sur un serveur :
 | [bot/text.py](bot/text.py) | Langues, mentions de rôles, envoi des messages programmés |
 | [bot/timeutil.py](bot/timeutil.py) | Heures, durées et fuseaux horaires |
 | [bot/events.py](bot/events.py) | Handlers Discord (démarrage, ajout sur un serveur, planning, réactions) |
+
+## Conditions et confidentialité
+
+- [Conditions d'utilisation](docs/conditions.md)
+- [Politique de confidentialité](docs/confidentialite.md)
+
+## Licence
+
+Toadette est distribué sous licence [GNU AGPL-3.0](LICENSE). Vous pouvez utiliser, modifier et redistribuer ce code, mais si vous faites tourner une version modifiée de ce bot, vous devez publier son code source sous la même licence.
