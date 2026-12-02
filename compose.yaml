@@ -9,6 +9,7 @@ services:
       - ./data:/app/data           # réglages des serveurs (SQLite), gardés entre les mises à jour
     environment:
       TZ: Europe/Paris
+      TOADETTE_STATUS_MESSAGES: "1"  # Messages d'allumage / d'arrêt et alertes : seulement ici, pas en local
     logging:
       driver: json-file
       options:

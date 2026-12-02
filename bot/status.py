@@ -7,6 +7,9 @@
   Il écrit un signe de vie chaque minute dans data/heartbeat, effacé à l'arrêt propre.
   S'il le retrouve en démarrant, l'arrêt était brutal : il envoie alors (en retard)
   les messages d'arrêt et une alerte dans ALERT_CHANNEL_ID.
+
+Tout cela n'est actif que si TOADETTE_STATUS_MESSAGES=1 (mis dans compose.yaml, donc
+seulement pour le Docker du NAS) : un lancement en local n'envoie rien à personne.
 """
 import asyncio
 import os
@@ -33,9 +36,17 @@ _owner_id: int | None = None
 
 # --- Signe de vie -------------------------------------------------------------
 
+def enabled() -> bool:
+    """Messages d'état et alertes actifs ? (lu à chaque fois : .env est chargé après l'import)"""
+    return os.getenv("TOADETTE_STATUS_MESSAGES", "").strip().lower() in {"1", "true", "yes", "oui"}
+
+
 def read_previous_run() -> None:
     """Au lancement, avant tout : le lancement précédent s'est-il arrêté brutalement ?"""
     global _crashed_at  # pylint: disable=global-statement
+    if not enabled():
+        print("Messages d'allumage / d'arrêt désactivés (TOADETTE_STATUS_MESSAGES absent)")
+        return
     try:
         _crashed_at = float(HEARTBEAT_PATH.read_text(encoding="utf-8").strip())
     except FileNotFoundError:
@@ -58,6 +69,8 @@ def write_heartbeat() -> None:
 
 async def heartbeat_loop() -> None:
     """Signe de vie chaque minute, tant que le bot tourne."""
+    if not enabled():
+        return
     while True:
         await asyncio.sleep(HEARTBEAT_EVERY)
         write_heartbeat()
@@ -122,6 +135,8 @@ async def _find_owner() -> None:
 
 async def on_startup() -> None:
     """Au premier on_ready : après un arrêt brutal, alerte et messages d'arrêt en retard."""
+    if not enabled():
+        return
     await _find_owner()
     if _crashed_at is not None:
         last = int(_crashed_at)
@@ -135,6 +150,8 @@ async def on_startup() -> None:
 
 async def on_clean_stop() -> None:
     """Arrêt demandé (Ctrl+C, docker stop) : messages d'arrêt, puis plus rien à signaler."""
+    if not enabled():
+        return
     if client.is_ready():
         await announce(online=False)
     clear_heartbeat()
@@ -145,6 +162,8 @@ async def on_crash(error: BaseException) -> None:
 
     Si l'alerte ne part pas, le signe de vie est gardé : elle partira au redémarrage.
     """
+    if not enabled():
+        return
     detail = f"{type(error).__name__}: {error}"[:1500]
     try:
         sent = await asyncio.wait_for(

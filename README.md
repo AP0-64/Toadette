@@ -111,7 +111,11 @@ Chaque serveur peut choisir un salon (`/toadette general statut` ou `/toadette c
 - au démarrage : « ✅ Toadette est en ligne. » (pas à chaque reconnexion) ;
 - à l'arrêt : « 💤 Toadette se désactive. »
 
-Les deux textes sont modifiables. Selon la façon dont le bot s'arrête :
+Les deux textes sont modifiables.
+
+Ces messages et les alertes ci-dessous ne sont envoyés **que par le Docker du NAS** : [compose.yaml](compose.yaml) définit `TOADETTE_STATUS_MESSAGES: "1"`. Lancé en local (`python3 main.py`), sans cette variable, le bot n'écrit rien à personne quand il s'allume ou s'éteint, et ne crée pas `data/heartbeat`. Pour tester en local, ajouter `TOADETTE_STATUS_MESSAGES=1` dans `.env`.
+
+Selon la façon dont le bot s'arrête :
 
 | Arrêt | Message d'arrêt des serveurs | Alerte au propriétaire |
 | --- | --- | --- |
