@@ -19,8 +19,8 @@ from pathlib import Path
 import discord
 
 from .changelog import CHANGELOG
+from .client import resolve_channel
 from .config import status_messages_enabled
-from .polls import resolve_channel
 from .settings import GuildSettings, all_settings, save_settings
 from .text import tr
 

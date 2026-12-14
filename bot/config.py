@@ -9,12 +9,6 @@ import re
 # \3 garantit que les deux timestamps (F et R) sont bien identiques
 POLL_LINE_PATTERN = re.compile(r"`#(\d+)` \*\*(.*?):\*\* <t:(\d+):F> - <t:\3:R>")
 
-POLL_OPTIONS = [
-    ("✅", "Can"),
-    ("❓", "Not sure"),
-    ("❌", "Can't"),
-]
-CAN_EMOJI = "✅"
 SQ_COLOR = 0x2B2D31
 
 # Nombre max de messages relus pour retrouver le planning et les sondages du salon
@@ -35,15 +29,16 @@ def status_messages_enabled() -> bool:
 # Salon (serveur du propriétaire) alerté quand le bot plante ou s'est arrêté brutalement
 ALERT_CHANNEL_ID = 1577453121704296539
 
-# --- Wars ---------------------------------------------------------------------
+# --- Sondages (war et SQ) -----------------------------------------------------
 WAR_COLOR = 0xE74C3C
-WAR_OPTIONS = [
+POLL_OPTIONS = [
     ("✅", "Can"),
     ("❕", "Can sub"),
     ("❔", "Not sure"),
     ("❌", "Can't"),
 ]
-WAR_CAN_EMOJIS = ("✅", "❕")  # Comptent comme dispo (pour les Dropped)
-WAR_PLAYER_EMOJI = "✅"  # Seuls les Can comptent dans les joueurs manquants
-WAR_CANT_EMOJI = "❌"
-WAR_DROPPED = ("✖️", "Dropped")  # Pas une réaction : attribué par le bot
+AVAILABLE_EMOJIS = ("✅", "❕")  # Comptent comme dispo (pour les Dropped)
+CAN_EMOJI = "✅"  # Seuls les Can comptent dans les joueurs manquants et vont dans le lobby
+SUB_EMOJI = "❕"
+CANT_EMOJI = "❌"
+DROPPED = ("✖️", "Dropped")  # Pas une réaction : attribué par le bot

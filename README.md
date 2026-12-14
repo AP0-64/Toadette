@@ -1,6 +1,6 @@
 # Toadette
 
-Bot Discord qui organise les events : sondages de dispo SQ avec lobby privé, sondages quotidiens de war à boutons (avec raison demandée pour un drop de dernière minute), rappels, remplaçants pingés quand un joueur de la line-up n'est pas en vocal, nettoyage des salons, messages quand le bot s'allume ou s'éteint, et annonces de mise à jour.
+Bot Discord qui organise les events : sondages quotidiens de SQ (avec lobby privé) et de war, à boutons (avec raison demandée pour un drop de dernière minute), rappels libres ou quotidiens, remplaçants pingés quand un joueur de la line-up n'est pas en vocal, nettoyage des salons, messages quand le bot s'allume ou s'éteint, et annonces de mise à jour.
 
 N'importe quel serveur peut l'ajouter. Chaque serveur règle ses propres salons, heures, messages et durées avec **/toadette config** (panneau) ou les commandes `/toadette …`. Toutes les commandes sont regroupées sous `/toadette` pour ne jamais entrer en conflit avec celles d'un autre bot. Tant que rien n'est réglé, le bot ne fait rien sur le serveur.
 
@@ -23,7 +23,7 @@ python3 main.py
 
 Les réglages des serveurs sont gardés dans `data/toadette.db` (SQLite, créé au premier lancement). Avec Docker, `data/` est monté comme volume dans [compose.yaml](compose.yaml) : il survit aux mises à jour. Au tout premier lancement (base vide), les 2 serveurs d'origine sont pré-remplis avec leurs réglages d'avant ([bot/settings.py](bot/settings.py), `initial_settings`). Leur line-up (salon et vocaux, `initial_lineup`) est aussi remplie si la base existait déjà avant cette fonction.
 
-La base garde aussi les votes des sondages de war (table `war_votes`, voir [Wars](#wars)). `data/` contient aussi `heartbeat`, le signe de vie qui sert à repérer un arrêt brutal (voir [Allumage et arrêt](#allumage-et-arrêt)).
+La base garde aussi les votes des sondages (table `war_votes`, pour les wars et les SQ, voir [Wars](#wars)) et le dernier planning SQ (table `sq_planning`, voir [SQ](#sq)). `data/` contient aussi `heartbeat`, le signe de vie qui sert à repérer un arrêt brutal (voir [Allumage et arrêt](#allumage-et-arrêt)).
 
 ## Commandes
 
@@ -32,51 +32,51 @@ Toutes répondent en privé (seul celui qui tape la commande voit la réponse), 
 
 | Commande | Rôle |
 | --- | --- |
-| `/toadette help [sujet]` | Aide détaillée pour tout le monde, une page par partie choisie dans un menu : Accueil, SQ, War, Nettoyage, Réglages et astuces. La line-up s'ouvre depuis la page War (bouton 📋 Line-up). `sujet` ouvre directement une page |
-| `/toadette config` | Panneau : menu de section (Général, SQ, War, Nettoyage), choix des salons, boutons qui ouvrent des formulaires. La line-up se règle depuis War (bouton 📋 Line-up) |
+| `/toadette help [sujet]` | Aide détaillée pour tout le monde, une page par partie choisie dans un menu : Accueil, SQ, War, Rappels, Nettoyage, Réglages et astuces. La line-up s'ouvre depuis la page War (bouton 📋 Line-up). `sujet` ouvre directement une page |
+| `/toadette config` | Panneau : menu de section (Général, SQ, War, Rappels, Nettoyage), choix des salons, boutons qui ouvrent des formulaires. La line-up se règle depuis War (bouton 📋 Line-up) |
 | `/toadette general fuseau` | Fuseau horaire du serveur (autocomplétion). Toutes les heures du serveur sont dans ce fuseau |
 | `/toadette general statut [salon] [allumage] [arret]` | Salon où le bot écrit quand il s'allume et quand il s'éteint (sans salon : aucun message), et les textes |
 | `/toadette general mises-a-jour [salon] [langue]` | Salon et langue des annonces de mise à jour (sans salon : aucune annonce) |
-| `/toadette sq salon` `langue` `auteurs` `delais` `inscription` `ping-ajouter` `ping-retirer` `options` | Réglages SQ |
-| `/toadette war salon` `langue` `titre` `horaires` `heure-sondages` `rappel-ajouter` `rappel-retirer` `manquants` `dropped` `dropped-salon` `bouton-copier` | Réglages war |
+| `/toadette sq salon` `langue` `auteurs` `inscription` `heure-nettoyage` `heure-sondages` `delais` `rappel-ajouter` `rappel-retirer` `categories` `dropped` `dropped-salon` `bouton-copier` | Réglages SQ |
+| `/toadette war salon` `langue` `titre` `horaires` `heure-sondages` `rappel-ajouter` `rappel-retirer` `manquants` `categories` `dropped` `dropped-salon` `bouton-copier` | Réglages war |
 | `/toadette war lineup-salon` `lineup-vocaux` `lineup-reglages` | Line-up de war : subs pingés quand un joueur n'est pas en vocal |
+| `/toadette rappel ajouter` `retirer` `liste` | Rappels libres : un message à une date, répété ou non |
 | `/toadette nettoyage ajouter` `retirer` `heure` | Salons vidés chaque jour |
 
 - Heures : `20`, `20h30`, `23:35`. Durées : `24h`, `1h30`, `90m`. `off` comme heure désactive.
 - Dans un message : `@Rôle` devient une vraie mention, `\n` un retour à la ligne (commandes). Dans le panneau, le formulaire accepte plusieurs lignes : chaque message commence par une ligne avec l'heure seule.
 - `/toadette sq salon`, `/toadette war salon`, `/toadette war lineup-salon`, `/toadette general statut` ou `/toadette general mises-a-jour` sans salon désactive la fonction.
-- Désactivable aussi : le vidage du salon SQ à chaque planning et la suppression des pings (`/toadette sq options`), le bouton Copier (`/toadette war bouton-copier`), les lobbies (`/toadette sq delais lobby:0`), le Dropped (`/toadette war dropped 0`), le message des joueurs manquants (`/toadette war manquants heure:off`), le nettoyage (`/toadette nettoyage heure off`). Dans `/toadette config`, ce sont les boutons verts/gris de la dernière ligne.
+- Désactivable aussi : le vidage du salon SQ (`/toadette sq heure-nettoyage off`), les catégories ❕ Can sub et ✖️ Dropped (`/toadette war categories`, `/toadette sq categories`), le bouton Copier (`bouton-copier`, aussi dans les deux), les lobbies (`/toadette sq delais lobby:0`), le message des joueurs manquants (`/toadette war manquants heure:off`), le nettoyage (`/toadette nettoyage heure off`). Dans `/toadette config`, ce sont les boutons verts/gris de la dernière ligne.
 
 ## SQ
 
 1. **Planning** : un des auteurs autorisés (`/toadette sq auteurs`, par défaut le salon d'annonces suivi `MK8DX 150cc Lounge #sq-schedule`) poste dans le salon SQ un message avec des lignes du type
    `` `#12` **3v3:** <t:TIMESTAMP:F> - <t:TIMESTAMP:R> ``
 
-   - Tous les messages postés **avant** le planning sont supprimés (anciens sondages et pings compris), sauf les messages épinglés. Le planning lui-même reste. Désactivable (`/toadette sq options vider-salon:False`) : les anciens sondages sont alors quand même supprimés après leur event.
-   - Les events passés sont ignorés. Un event plus proche que le délai du sondage a son sondage posté tout de suite.
+   - Ses events sont gardés dans la base (table `sq_planning`) : le planning reste connu une fois son message supprimé, jusqu'au prochain planning posté. Supprimer le message n'annule donc pas les SQ. Pour qu'il reste visible, l'épingler.
+   - Un planning posté en cours de journée, ou modifié, a tout de suite les sondages du jour qui manquent.
    - Un autre message (« ok », etc.) ne déclenche rien.
 
-2. **Sondage** (24h avant par défaut) avec les réactions ✅ Can / ❓ Not sure / ❌ Can't (les sondages SQ restent à réactions).
-   Un seul vote par joueur, et la liste des votants se met à jour en direct.
+2. **Nettoyage** (23h30 par défaut, `/toadette sq heure-nettoyage`). Tout le salon SQ est vidé, sauf les messages épinglés. Les lobbies (des fils) restent. Rien n'est posté entre le nettoyage et l'heure des sondages : mieux vaut les régler l'un juste après l'autre, car une SQ qui commence après le nettoyage n'a plus de sondage avant l'heure suivante.
 
-3. **Lobby** (1h avant par défaut). Un fil privé `… - #12 - Lobby` est créé avec tous les ✅, qui y sont pingés. Si un lien d'inscription est réglé, le message explique comment inscrire les squads.
-   Un joueur qui vote ✅ plus tard est ajouté au lobby, et celui qui retire son ✅ en est retiré.
+3. **Sondages du jour** (23h35 par défaut, `/toadette sq heure-sondages`). Un sondage par SQ des 24h qui suivent, avec les mêmes boutons que ceux des [wars](#wars). ❕ Can sub et ✖️ Dropped sont désactivés par défaut pour les SQ (`/toadette sq categories`).
 
-4. **Nettoyage** (4h après le début par défaut). Le lobby et le sondage sont supprimés.
+4. **Lobby** (1h avant par défaut). Un fil privé `… - #12 - Lobby` est créé avec tous les ✅, qui y sont pingés, dès qu'il y en a assez pour former une squad (3 en 3v3, 2 en 2v2…). En dessous, pas de lobby ni de ping ; le bot revérifie chaque minute jusqu'au début. Un format sans taille (FFA) s'ouvre dès le premier ✅. Si un lien d'inscription est réglé, le message explique comment inscrire les squads.
+   Un joueur qui vote ✅ plus tard est ajouté au lobby, et celui qui quitte ✅ en est retiré. Le lobby est supprimé 4h après le début (par défaut).
 
-5. **Pings** (`/toadette sq ping-ajouter`) : messages envoyés chaque jour à heure fixe dans le salon SQ. Chacun est supprimé dès qu'il n'y a plus aucun sondage au-dessus de lui (désactivable : `/toadette sq options supprimer-pings:False`).
-   Tout message texte du bot dans le salon SQ compte comme un ping (les sondages sont des embeds).
+5. **Rappels** (`/toadette sq rappel-ajouter`) : messages envoyés chaque jour à heure fixe dans le salon SQ, seulement s'il reste une SQ à venir avant les prochains sondages.
 
-La langue réglée (`/toadette sq langue` : français, anglais ou les deux) est celle des messages des lobbies.
+La langue réglée (`/toadette sq langue` : français, anglais ou les deux) est celle des lobbies et du bouton Copier.
 
-L'état des SQ n'est pas stocké : le bot relit le salon chaque minute (dernier planning, sondages `… (ID: #12)`, lobbies retrouvés par leur nom). Si un planning a été posté pendant que le bot était éteint, le salon est vidé au démarrage (si le vidage est activé) et les sondages dus sont publiés.
+Le bot relit le salon chaque minute (dernier planning, sondages `… (ID: #12)`, lobbies retrouvés par leur nom). Au démarrage, ou quand un réglage SQ change, il poste les sondages du jour qui manquent. Les anciens sondages à réactions reçoivent des boutons en gardant leurs votes.
 
 ## Wars
 
 - **Heure des sondages** (23h35 par défaut) : un sondage par horaire de war (20h, 21h, 22h, 23h par défaut) pour les 24h qui suivent. Chaque sondage affiche la date et l'heure converties à l'heure de chaque membre.
-  On vote avec les **boutons** sous le sondage : ✅ Can / ❕ Can sub / ❔ Not sure / ❌ Can't. Un seul vote par joueur. On peut changer de vote, mais pas le retirer : recliquer sur son vote ne fait rien. Les votes sont gardés dans la base (table `war_votes`, effacés au nettoyage du salon ou au bout de 7 jours), puisque Discord ne garde pas les clics sur les boutons. Les anciens sondages votés par réactions restent lus depuis leurs réactions ; y retirer sa réaction ne retire pas le vote.
+  On vote avec les **boutons** sous le sondage : ✅ Can / ❕ Can sub / ❔ Not sure / ❌ Can't. Un seul vote par joueur. On peut changer de vote, mais pas le retirer : recliquer sur son vote ne fait rien. Les votes sont gardés dans la base (table `war_votes`, effacés au nettoyage du salon ou au bout de 7 jours, comme ceux des SQ), puisque Discord ne garde pas les clics sur les boutons. Les anciens sondages votés par réactions restent lus depuis leurs réactions ; y retirer sa réaction ne retire pas le vote.
 - **Drop** : un joueur ✅ ou ❕ qui clique ❌ **peu avant** la war (2h par défaut, `/toadette war dropped`) passe en **✖️ Dropped**. Un Dropped qui revote ✅, ❕ ou ❔ en sort ; recliquer ❌ ne change rien.
   Si le staff a choisi un **salon des drops** (`/toadette war dropped-salon`, ou `/toadette config` → War → ✖️ Drops), une popup demande d'abord la raison, dans la langue du Discord du joueur. La raison est obligatoire (vide ou espaces : refusée) et le drop n'est fait qu'une fois la popup validée : la fermer ne change rien. Le salon des drops reçoit alors qui drop, la war, l'heure du drop (et combien de temps avant la war), la raison et un lien vers le sondage, sans pinger personne. Si le joueur change ensuite d'avis, ce salon reçoit aussi « ✖️ Dropped → ✅ Can » (ou ❕ / ❔) avec l'heure, en vert pour ✅, blanc pour ❕ et noir pour ❔ : seul ce premier changement après le drop est signalé. Sans salon des drops, le drop est fait directement, sans raison ni message au staff.
+- **Catégories** (`/toadette war categories`) : ❕ Can sub et ✖️ Dropped s'activent ou se désactivent, séparément des SQ. Les joueurs déjà dans une catégorie désactivée y restent affichés.
 - **Bouton Copier** : il envoie à celui qui clique la liste des noms (tous, puis par réponse), facile à copier. Désactivable (`/toadette war bouton-copier`) : il disparaît aussi des sondages déjà postés.
   La langue réglée (`/toadette war langue`) est celle du bouton Copier et de ses messages. Les rappels sont envoyés tels qu'ils sont écrits.
 - **Rappels** (`/toadette war rappel-ajouter`) : messages envoyés chaque jour à heure fixe.
@@ -101,6 +101,15 @@ SUB @G @H
 - Si plusieurs line-ups sont postées pour la même heure, seule la dernière compte (pratique pour corriger).
 - **9 min avant la war** (`delai`), chaque joueur LU qui n'est dans aucun des vocaux réglés (`/toadette war lineup-vocaux`) est remplacé par un SUB tiré au hasard : un SUB par absent, tant qu'il en reste. Chaque SUB choisi est pingé dans le salon de la line-up avec le message réglé (`{sub}` = le SUB, `{heure}` = l'heure de la war). Les absents ne sont pas nommés.
 - Chaque war n'est vérifiée qu'une fois. Une line-up postée après l'heure de vérification n'est pas vérifiée.
+
+## Rappels libres
+
+`/toadette rappel ajouter` (ou `/toadette config` → Rappels, qui permet aussi de les modifier) programme un message dans n'importe quel salon.
+
+- **Jour** : `25/12`, `25/12/2027`, `demain`, `lundi`… Vide : la prochaine fois qu'il est cette heure.
+- **Répétition** : `non`, ou un nombre d'heures, de jours, de semaines ou de mois (`6h`, `3 jours`, `2 semaines`, `1 mois`). Elle est comptée depuis la première date : un rappel mensuel du 31 tombe le dernier jour des mois plus courts. L'heure affichée ne bouge pas au changement d'heure (sauf pour une répétition en heures).
+- Un rappel non répété est effacé une fois envoyé. 25 rappels au maximum par serveur.
+- Si le bot était éteint à l'heure prévue, le rappel part au redémarrage s'il a moins d'une heure de retard. Sinon, cet envoi est sauté.
 
 ## Nettoyage
 
@@ -153,21 +162,20 @@ Quand le bot est ajouté sur un serveur :
 
 **Portail développeur → Bot** : activer **Message Content Intent**.
 
-**Portail développeur → OAuth2 → URL Generator** : scopes `bot` et `applications.commands`, puis cocher les permissions ci-dessous (entier : `360777477312`).
+**Portail développeur → OAuth2 → URL Generator** : scopes `bot` et `applications.commands`, puis cocher les permissions ci-dessous (entier : `360777477248`).
 
 | Permission | Pourquoi |
 | --- | --- |
 | Voir les logs du serveur | Savoir qui a ajouté le bot, pour lui écrire en privé |
-| Voir les salons | Voir les messages et réactions, et qui est dans les vocaux de la line-up (le bot doit voir ces vocaux) |
-| Envoyer des messages | Poster les sondages, les rappels, les pings des remplaçants, les messages d'allumage et d'arrêt et les annonces de mise à jour |
+| Voir les salons | Voir les messages et les réactions des anciens sondages, et qui est dans les vocaux de la line-up (le bot doit voir ces vocaux) |
+| Envoyer des messages | Poster les sondages, les rappels, les appels des remplaçants, les messages d'allumage et d'arrêt et les annonces de mise à jour |
 | Créer des fils privés | Créer le lobby |
 | Envoyer des messages dans les fils | Écrire dans le lobby |
-| Gérer les messages | Retirer l'ancienne réaction quand on revote (sondages SQ), vider les salons |
+| Gérer les messages | Vider les salons, retirer les réactions des anciens sondages |
 | Gérer les fils | Supprimer le lobby |
 | Intégrer des liens | Afficher l'embed du sondage |
 | Voir les anciens messages | Relire le planning et les sondages du salon |
 | Mentionner tout le monde | Pinger des rôles qui ne sont pas mentionnables par tous |
-| Ajouter des réactions | Mettre les réactions des sondages SQ |
 
 ## Organisation du code
 
@@ -176,19 +184,21 @@ Quand le bot est ajouté sur un serveur :
 | [main.py](main.py) | Point d'entrée (lance `python -m bot` avec le Python du venv) |
 | [bot/\_\_main\_\_.py](bot/__main__.py) | Charge le token, ouvre la base, démarre le client et gère l'arrêt (propre ou sur erreur) |
 | [bot/config.py](bot/config.py) | Constantes communes à tous les serveurs |
-| [bot/settings.py](bot/settings.py) | Base SQLite : réglages de chaque serveur, réglages d'origine, table des votes de war |
+| [bot/settings.py](bot/settings.py) | Base SQLite : réglages de chaque serveur, réglages d'origine, tables des votes et du planning SQ |
 | [bot/commands.py](bot/commands.py) | Commandes slash, toutes sous `/toadette` |
 | [bot/help.py](bot/help.py) | Pages de `/toadette help` et leur menu |
 | [bot/status.py](bot/status.py) | Messages d'allumage et d'arrêt, signe de vie, alertes de plantage |
 | [bot/updates.py](bot/updates.py) | Détection des mises à jour et annonce |
 | [bot/changelog.py](bot/changelog.py) | Journal des nouveautés annoncées |
 | [bot/panel.py](bot/panel.py) | Panneau `/toadette config` : menus et formulaires |
-| [bot/client.py](bot/client.py) | Client Discord et arbre des commandes partagés |
-| [bot/state.py](bot/state.py) | Relecture de l'état sur Discord (planning, sondages, lobbies, pings) |
-| [bot/polls.py](bot/polls.py) | Sondages SQ : embed, votes, création |
+| [bot/client.py](bot/client.py) | Client Discord et arbre des commandes partagés, accès aux salons |
+| [bot/state.py](bot/state.py) | Relecture de l'état sur Discord (planning, sondages, lobbies) |
+| [bot/polls.py](bot/polls.py) | Sondages à boutons, communs aux wars et aux SQ : votes, drops (popup et message au staff), bouton Copier |
+| [bot/sq.py](bot/sq.py) | SQ : planning mémorisé, sondages du jour, lobbies à ouvrir et supprimer, vidage du salon |
+| [bot/reminders.py](bot/reminders.py) | Rappels libres : lecture des dates et répétitions, prochain envoi, envoi |
 | [bot/lobby.py](bot/lobby.py) | Lobby : création, synchro des votes, suppression |
 | [bot/scheduler.py](bot/scheduler.py) | Boucles de fond : SQ chaque minute, messages programmés de chaque serveur, line-up toutes les 30 s |
-| [bot/war.py](bot/war.py) | Wars : sondages, boutons de vote, drops (popup et message au staff), bouton Copier, joueurs manquants, nettoyage |
+| [bot/war.py](bot/war.py) | Wars : sondages du jour, joueurs manquants, nettoyage des salons |
 | [bot/lineup.py](bot/lineup.py) | Line-up : lecture des lignes LU / SUB, vérification du vocal, ping des subs |
 | [bot/text.py](bot/text.py) | Langues, mentions de rôles, envoi des messages programmés |
 | [bot/timeutil.py](bot/timeutil.py) | Heures, durées et fuseaux horaires |

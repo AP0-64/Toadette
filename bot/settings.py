@@ -24,25 +24,46 @@ class Reminder:
 
 
 @dataclass
-class SQSettings:
-    """SQ : sondages tirés du planning, lobbies et pings."""
-    channel_id: int | None = None
-    language: str = "fr"  # Clé de LANGUAGES : messages des lobbies
-    planning_authors: list[str] = field(default_factory=lambda: [DEFAULT_PLANNING_AUTHOR])
-    poll_before: int = 24 * 60  # minutes avant l'event : publication du sondage
-    lobby_before: int = 60  # minutes avant l'event : ouverture du lobby
-    cleanup_after: int = 4 * 60  # minutes après le début : suppression du lobby et du sondage
-    registration_url: str = ""
-    pings: list[Reminder] = field(default_factory=list)
-    clear_on_planning: bool = True  # Un nouveau planning vide le salon
-    delete_pings: bool = True  # Ping supprimé quand plus aucun sondage n'est au-dessus
+class CustomReminder:
+    """Rappel libre : dans n'importe quel salon, une fois ou répété (reminders.py)."""
+    id: int
+    channel_id: int
+    text: str
+    start: str  # Première date "AAAA-MM-JJTHH:MM", heure du serveur : les répétitions partent de là
+    next_at: int  # Timestamp du prochain envoi
+    every: int = 0  # Répété tous les « every » « unit ». 0 : une seule fois
+    unit: str = "day"  # "hour", "day", "week" ou "month"
 
 
 @dataclass
-class WarSettings:
-    """Wars : sondages quotidiens, rappels et joueurs manquants."""
+class PollSettings:
+    """Ce qui est commun aux sondages de war et de SQ."""
     channel_id: int | None = None
-    language: str = "fr"  # Clé de LANGUAGES : bouton Copier et ses messages
+    language: str = "fr"  # Clé de LANGUAGES : bouton Copier, messages, lobbies
+    sub: bool = True  # Catégorie ❕ Can sub
+    dropped: bool = True  # Catégorie ✖️ Dropped
+    drop_window: int = 120  # minutes : Can/Can sub -> Can't plus tard = Dropped
+    drop_channel_id: int | None = None  # Salon du staff : drops avec leur raison (None : pas de raison demandée)
+    copy_button: bool = True  # Bouton Copier sous les sondages
+
+
+@dataclass
+class SQSettings(PollSettings):
+    """SQ : sondages du jour tirés du planning, lobbies et rappels."""
+    sub: bool = False
+    dropped: bool = False
+    planning_authors: list[str] = field(default_factory=lambda: [DEFAULT_PLANNING_AUTHOR])
+    clean_time: str | None = "23:30"  # Le salon est vidé (None : jamais)
+    polls_time: str = "23:35"  # Sondages des SQ des 24h suivantes
+    lobby_before: int = 60  # minutes avant l'event : ouverture du lobby
+    cleanup_after: int = 4 * 60  # minutes après le début : suppression du lobby
+    registration_url: str = ""
+    pings: list[Reminder] = field(default_factory=list)  # Rappels quotidiens
+
+
+@dataclass
+class WarSettings(PollSettings):
+    """Wars : sondages quotidiens, rappels et joueurs manquants."""
     title: str = "War"
     hours: list[str] = field(default_factory=lambda: ["20:00", "21:00", "22:00", "23:00"])
     polls_time: str = "23:35"  # Sondages des wars des 24h suivantes
@@ -50,13 +71,10 @@ class WarSettings:
         Reminder("09:00", "Oubliez pas de voter"),
         Reminder("13:00", "Oubliez pas de mettre vos dispos"),
     ])
-    drop_window: int = 120  # minutes : Can/Can sub -> Can't plus tard = Dropped
     missing_time: str | None = "17:00"  # None : pas de message des joueurs manquants
     team_size: int = 6
     max_missing: int = 3
     missing_text: str = "{manquants}"
-    copy_button: bool = True  # Bouton Copier sous les sondages
-    drop_channel_id: int | None = None  # Salon du staff : drops avec leur raison (None : pas de raison demandée)
 
 
 LINEUP_TEXT = "{sub} il manque quelqu'un pour la war de {heure}, viens en vocal !"
@@ -108,6 +126,7 @@ class GuildSettings:
     lineup: LineupSettings = field(default_factory=LineupSettings)
     status: StatusSettings = field(default_factory=StatusSettings)
     updates: UpdateSettings = field(default_factory=UpdateSettings)
+    reminders: list[CustomReminder] = field(default_factory=list)
 
 
 def _build(cls, data: dict[str, Any]):
@@ -140,6 +159,7 @@ def from_dict(data: dict[str, Any]) -> GuildSettings:
         ),
         status=_build(StatusSettings, data.get("status", {})),
         updates=_build(UpdateSettings, data.get("updates", {})),
+        reminders=[_build(CustomReminder, r) for r in data.get("reminders", [])],
     )
 
 
@@ -155,10 +175,15 @@ def init_db() -> None:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     _db = sqlite3.connect(DB_PATH)
     _db.execute("CREATE TABLE IF NOT EXISTS guilds (guild_id INTEGER PRIMARY KEY, data TEXT NOT NULL)")
-    # Votes des sondages de war (boutons) : Discord ne les garde pas, contrairement aux réactions
+    # Votes des sondages (war et SQ, malgré le nom) : Discord ne les garde pas, contrairement aux réactions
     _db.execute(
         "CREATE TABLE IF NOT EXISTS war_votes (message_id INTEGER NOT NULL, user_id INTEGER NOT NULL, "
         "emoji TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (message_id, user_id))"
+    )
+    # Dernier planning SQ de chaque serveur : son message est supprimé quand le salon est vidé
+    _db.execute(
+        "CREATE TABLE IF NOT EXISTS sq_planning (guild_id INTEGER PRIMARY KEY, "
+        "channel_id INTEGER NOT NULL, message_id INTEGER NOT NULL, events TEXT NOT NULL)"
     )
     _db.commit()
 

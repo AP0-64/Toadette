@@ -17,10 +17,9 @@ import time
 
 import discord
 
-from .client import client
+from .client import client, resolve_channel
 from .config import ALERT_CHANNEL_ID
 from .config import status_messages_enabled as enabled
-from .polls import resolve_channel
 from .settings import DB_PATH, all_settings
 from .updates import announce_update
 

@@ -9,6 +9,26 @@ modification du code est quand même annoncée, avec un message générique.
 # (identifiant, nouveautés FR, nouveautés EN) : la plus récente en premier
 CHANGELOG: list[tuple[str, list[str], list[str]]] = [
     (
+        "2026-12-14",
+        [
+            "**SQ comme les wars** : chaque jour, le salon SQ est vidé (23:30 par défaut) puis les sondages "
+            "des SQ des 24h suivantes sont postés (23:35). Mêmes sondages à boutons que les wars.",
+            "**Lobby SQ** : créé seulement s'il y a assez de ✅ pour une squad (3 en 3v3, 2 en 2v2…).",
+            "**Can sub et Dropped** s'activent ou se désactivent séparément pour les wars et les SQ "
+            "(désactivés au départ pour les SQ).",
+            "**Rappels libres** : n'importe quel message, au jour et à l'heure de ton choix, répété ou non "
+            "(`/toadette config` → Rappels).",
+        ],
+        [
+            "**SQs like wars**: every day, the SQ channel is emptied (23:30 by default) then the polls for "
+            "the next 24 hours' SQs are posted (23:35). Same button polls as wars.",
+            "**SQ lobby**: only created once there are enough ✅ for one squad (3 in 3v3, 2 in 2v2…).",
+            "**Can sub and Dropped** are turned on or off separately for wars and SQs (off at first for SQs).",
+            "**Custom reminders**: any message, on the day and time of your choice, repeated or not "
+            "(`/toadette config` → Reminders).",
+        ],
+    ),
+    (
         "2026-12-02",
         [
             "**Line-up de war** : 9 min avant la war, un SUB est pingé pour chaque joueur de la "

@@ -1,7 +1,7 @@
 """État du bot relu directement sur Discord : planning, sondages publiés et lobbies.
 
-Rien n'est stocké sur disque : après un redémarrage, le bot retrouve tout en
-relisant ses salons.
+Après un redémarrage, le bot retrouve tout en relisant ses salons. Seuls les votes
+(polls.py) et le dernier planning (sq.py) sont aussi gardés dans la base.
 """
 import asyncio
 import re
@@ -54,6 +54,8 @@ def poll_event(message: discord.Message) -> Event | None:
     if message.author != client.user or not message.embeds:
         return None
     embed = message.embeds[0]
+    if embed.fields:
+        return None  # Message de drop au staff : même titre, mais avec un champ
     title = POLL_TITLE_PATTERN.match(embed.title or "")
     when = POLL_TIME_PATTERN.search(embed.description or "")
     if not title or not when:
@@ -61,47 +63,24 @@ def poll_event(message: discord.Message) -> Event | None:
     return Event(title.group(2), title.group(1), int(when.group(1)))
 
 
-def is_ping(message: discord.Message) -> bool:
-    """Ping programmé : seul message texte du bot dans le salon SQ (les sondages sont des embeds)."""
-    return (
-        message.author == client.user
-        and not message.embeds
-        and message.type == discord.MessageType.default
-    )
-
-
 @dataclass
 class ChannelState:
-    """Ce que le bot retrouve dans un salon depuis le dernier planning."""
-    planning: discord.Message | None
+    """Ce que le bot retrouve dans le salon SQ."""
+    planning: discord.Message | None  # Le plus récent
     polls: dict[str, tuple[discord.Message, Event]]  # par event_id
-    pings: list[discord.Message]  # pings programmés
 
 
-async def read_channel(
-    channel: discord.TextChannel, authors: list[str], cleared: bool = True
-) -> ChannelState:
-    """Retourne le dernier planning du salon, et les sondages et pings du salon.
-
-    cleared : le salon est vidé à chaque planning, donc ce qui le précède est
-    obsolète et la lecture s'arrête au planning. Sinon, les sondages plus anciens
-    sont aussi relus, pour être supprimés après leur event.
-    """
+async def read_channel(channel: discord.TextChannel, authors: list[str]) -> ChannelState:
+    """Retourne le dernier planning et les sondages du salon."""
     planning: discord.Message | None = None
     polls: dict[str, tuple[discord.Message, Event]] = {}
-    pings: list[discord.Message] = []
     async for message in channel.history(limit=HISTORY_LIMIT):
-        if planning_events(message, authors):
-            if cleared:
-                return ChannelState(message, polls, pings)
-            planning = planning or message
-            continue
         event = poll_event(message)
         if event:
             polls.setdefault(event.event_id, (message, event))
-        elif is_ping(message):
-            pings.append(message)
-    return ChannelState(planning, polls, pings)
+        elif planning is None and planning_events(message, authors):
+            planning = message
+    return ChannelState(planning, polls)
 
 
 async def find_lobbies(

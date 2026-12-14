@@ -4,9 +4,8 @@ from datetime import datetime
 
 import discord
 
-from .polls import get_can_ids
 from .settings import SQSettings
-from .state import Event, channel_lock, find_lobbies, poll_event
+from .state import Event, channel_lock, find_lobbies
 from .text import tr
 from .timeutil import format_duration
 
@@ -18,14 +17,19 @@ def thread_name(event: Event, suffix: str) -> str:
     return f"{date_str} - {event.format_type} - #{event.event_id} - {suffix}"[:100]
 
 
+def squad_size(event: Event) -> int | None:
+    """Joueurs par squad : "3v3" -> 3 (None si le format n'en donne pas, ex. FFA)."""
+    match = re.search(r"(\d+)\s*v\s*\d+", event.format_type, re.IGNORECASE)
+    return int(match.group(1)) if match else None
+
+
 def lobby_text(event: Event, can_ids: list[int], sq: SQSettings) -> str:
     """Message d'accueil du lobby, dans la langue du salon SQ."""
     ts = event.timestamp
     name = f"**{event.format_type} (ID: #{event.event_id})**"
     delete_at = f"<t:{ts + sq.cleanup_after * 60}:t>"
     after = format_duration(sq.cleanup_after)
-    size_match = re.search(r"(\d+)v\d+", event.format_type, re.IGNORECASE)
-    size = size_match.group(1) if size_match else None
+    size = squad_size(event)
 
     french = f"Vous avez voté **Can** pour {name} : l'event commence <t:{ts}:R> (<t:{ts}:t>).\n"
     english = f"You voted **Can** for {name}: the event starts <t:{ts}:R> (<t:{ts}:t>).\n"
@@ -55,13 +59,14 @@ def lobby_text(event: Event, can_ids: list[int], sq: SQSettings) -> str:
     return f"{mentions}\n" + tr(sq.language, french, english, sep="\n\n")
 
 
-async def open_lobby(event: Event, message: discord.Message, sq: SQSettings) -> bool:
-    """H-1 : crée un fil privé avec tous les 'Can'. Retourne True si le lobby est créé."""
-    channel = message.channel
-    if not isinstance(channel, discord.TextChannel):
-        return False
-    can_ids = await get_can_ids(message)
-    if not can_ids:
+async def open_lobby(
+    event: Event, channel: discord.TextChannel, can_ids: list[int], sq: SQSettings
+) -> bool:
+    """H-1 : crée un fil privé avec tous les 'Can'. Retourne True si le lobby est créé.
+
+    Rien (ni fil, ni ping) tant qu'il n'y a pas assez de 'Can' pour former une squad.
+    """
+    if len(can_ids) < (squad_size(event) or 1):
         return False
 
     try:
@@ -87,12 +92,11 @@ async def open_lobby(event: Event, message: discord.Message, sq: SQSettings) -> 
 
 
 async def sync_lobby(
-    message: discord.Message, user_id: int, is_can: bool, sq: SQSettings
+    message: discord.Message, event: Event, user_id: int, is_can: bool, language: str
 ) -> None:
     """Répercute un changement de vote 'Can' sur le lobby déjà ouvert."""
-    event = poll_event(message)
     channel = message.channel
-    if event is None or not isinstance(channel, discord.TextChannel):
+    if not isinstance(channel, discord.TextChannel):
         return
     async with channel_lock(channel.id):
         lobby = (await find_lobbies(channel)).get(event.event_id)
@@ -102,7 +106,7 @@ async def sync_lobby(
             if is_can:
                 await lobby.add_user(discord.Object(id=user_id))
                 await lobby.send(tr(
-                    sq.language,
+                    language,
                     f"<@{user_id}> a rejoint le lobby.",
                     f"<@{user_id}> joined the lobby.",
                 ))

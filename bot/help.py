@@ -13,10 +13,12 @@ HELP_COLOR = 0xF47FFF
 # (clé, emoji, nom FR, nom EN, résumé FR, résumé EN)
 TOPICS = [
     ("home", "🏠", "Accueil", "Home", "Ce que fait Toadette", "What Toadette does"),
-    ("sq", "🎮", "SQ", "SQ", "Planning, sondages, lobbies, pings", "Schedule, polls, lobbies, pings"),
+    ("sq", "🎮", "SQ", "SQ", "Planning, sondages du jour, lobbies, rappels", "Schedule, daily polls, lobbies, reminders"),
     ("war", "⚔️", "War", "War",
      "Sondages, drops et raisons, Copier, rappels, manquants, line-up",
      "Polls, Dropped, Copy, reminders, missing players, line-up"),
+    ("reminders", "⏰", "Rappels", "Reminders",
+     "Messages programmés, répétés ou non", "Scheduled messages, repeated or not"),
     ("purge", "🧹", "Nettoyage", "Cleanup", "Salons vidés chaque jour", "Channels emptied every day"),
     ("setup", "⚙️", "Réglages et astuces", "Settings & tips",
      "Panneau, droits, allumage / arrêt, formats", "Panel, permissions, start / stop, formats"),
@@ -50,70 +52,78 @@ def help_page(topic: str, lang: str) -> discord.Embed:
 
     if topic == "sq":
         embed.description = t(
-            "À partir du planning posté dans le salon SQ, Toadette publie un sondage par event, "
-            "ouvre un fil privé (lobby) pour ceux qui peuvent jouer, puis supprime tout après l'event.",
-            "From the schedule posted in the SQ channel, Toadette publishes one poll per event, "
-            "opens a private thread (lobby) for those who can play, then deletes everything after the event.",
+            "Toadette retient le planning posté dans le salon SQ. Chaque jour, comme pour les wars, elle "
+            "vide le salon puis poste les sondages du jour, et ouvre un fil privé (lobby) avant chaque SQ.",
+            "Toadette remembers the schedule posted in the SQ channel. Every day, as for wars, she empties "
+            "the channel then posts the day's polls, and opens a private thread (lobby) before each SQ.",
         )
         add(
             "1. Planning", "1. Schedule",
             "Un **auteur autorisé** poste dans le salon SQ un message avec des lignes comme :\n"
             "`` `#12` **3v3:** <t:TIMESTAMP:F> - <t:TIMESTAMP:R> ``\n"
             "• Par défaut, l'auteur autorisé est le salon d'annonces suivi `MK8DX 150cc Lounge #sq-schedule`.\n"
-            "• Tout ce qui est au-dessus du planning est supprimé (sauf les épinglés), si l'option est activée.\n"
-            "• Les events passés sont ignorés. Les autres messages (« ok »…) ne déclenchent rien.",
+            "• Il est retenu même une fois son message supprimé, jusqu'au prochain planning. Épingle-le pour "
+            "qu'il reste visible.\n"
+            "• Les autres messages (« ok »…) ne déclenchent rien.",
             "An **allowed author** posts a message in the SQ channel with lines like:\n"
             "`` `#12` **3v3:** <t:TIMESTAMP:F> - <t:TIMESTAMP:R> ``\n"
             "• By default, the allowed author is the followed announcement channel `MK8DX 150cc Lounge #sq-schedule`.\n"
-            "• Everything above the schedule is deleted (except pinned messages), if the option is on.\n"
-            "• Past events are ignored. Other messages (\"ok\"…) trigger nothing.",
+            "• It is remembered even once its message is deleted, until the next schedule. Pin it to keep "
+            "it visible.\n"
+            "• Other messages (\"ok\"…) trigger nothing.",
         )
         add(
-            "2. Sondage", "2. Poll",
-            "**24h avant** l'event (par défaut) : sondage ✅ Can / ❓ Not sure / ❌ Can't. "
-            "Un seul vote par personne : un nouveau vote retire l'ancien. La liste des votants "
-            "se met à jour en direct. Un event plus proche que ce délai a son sondage tout de suite.",
-            "**24h before** the event (default): ✅ Can / ❓ Not sure / ❌ Can't poll. "
-            "One vote per person: a new vote removes the old one. The voter list updates live. "
-            "An event closer than this delay gets its poll right away.",
+            "2. Chaque jour", "2. Every day",
+            "• À **23:30** (par défaut), le salon SQ est **entièrement vidé**, sauf les messages épinglés.\n"
+            "• À **23:35** (par défaut), un sondage est posté par SQ des 24h suivantes.\n"
+            "• **Rappels** : messages envoyés à heure fixe dans le salon SQ (ex. `@Lounge` à 9h), seulement "
+            "s'il reste une SQ à venir dans la journée.\n"
+            "Un planning posté dans la journée a ses sondages du jour tout de suite.",
+            "• At **23:30** (default), the SQ channel is **completely emptied**, except pinned messages.\n"
+            "• At **23:35** (default), one poll is posted per SQ in the next 24 hours.\n"
+            "• **Reminders**: messages sent at a fixed time in the SQ channel (e.g. `@Lounge` at 9:00), only "
+            "if an SQ is still to come that day.\n"
+            "A schedule posted during the day gets that day's polls right away.",
         )
         add(
-            "3. Lobby", "3. Lobby",
+            "3. Sondages", "3. Polls",
+            "Les mêmes que pour les wars : votes par boutons, un seul par personne, bouton Copier. "
+            "**❕ Can sub** et **✖️ Dropped** sont désactivés par défaut pour les SQ, et s'activent "
+            "indépendamment de ceux des wars (voir la page War pour leur fonctionnement).",
+            "Same as for wars: votes with buttons, one per person, Copy button. **❕ Can sub** and "
+            "**✖️ Dropped** are off by default for SQs, and are turned on separately from the war ones "
+            "(see the War page for how they work).",
+        )
+        add(
+            "4. Lobby", "4. Lobby",
             "**1h avant** (par défaut) : fil privé `… - #12 - Lobby` avec tous les ✅, qui y sont pingés. "
-            "Pas de lobby tant que personne n'a voté ✅ (réessayé chaque minute). Un ✅ ajouté plus tard "
-            "rejoint le lobby, un ✅ retiré en sort. Si un lien d'inscription est réglé, le message explique "
-            "comment inscrire les squads avec `!c`.",
+            "Pas de lobby (ni de ping) tant qu'il n'y a pas assez de ✅ pour une squad : 3 en 3v3, 2 en 2v2… Qui passe à ✅ plus tard rejoint le lobby, qui quitte "
+            "✅ en sort. Si un lien d'inscription est réglé, le message explique comment inscrire les squads "
+            "avec `!c`. Le lobby est supprimé **4h après le début** (par défaut).",
             "**1h before** (default): private thread `… - #12 - Lobby` with every ✅, who are pinged. "
-            "No lobby while nobody voted ✅ (retried every minute). A ✅ added later joins the lobby, "
-            "a removed ✅ leaves it. If a registration link is set, the message explains how to register "
-            "squads with `!c`.",
-        )
-        add(
-            "4. Suppression et pings", "4. Deletion and pings",
-            "**4h après le début** (par défaut) : le lobby et le sondage sont supprimés.\n"
-            "**Pings** : messages envoyés chaque jour à heure fixe dans le salon SQ (ex. `@Lounge` à 9h). "
-            "Chacun est supprimé dès qu'il n'y a plus de sondage au-dessus de lui (désactivable).",
-            "**4h after the start** (default): the lobby and the poll are deleted.\n"
-            "**Pings**: messages sent every day at a fixed time in the SQ channel (e.g. `@Lounge` at 9:00). "
-            "Each one is deleted once no poll is left above it (can be turned off).",
+            "No lobby (and no ping) until there are enough ✅ for one squad: 3 in 3v3, 2 in 2v2… Anyone switching to ✅ later joins the lobby, anyone leaving ✅ is "
+            "removed. If a registration link is set, the message explains how to register squads with `!c`. "
+            "The lobby is deleted **4h after the start** (default).",
         )
         add(
             "Commandes (Gérer le serveur)", "Commands (Manage Server)",
-            "`/toadette sq salon [salon]` : salon SQ. Sans salon : SQ désactivées.\n"
-            "`/toadette sq langue` : langue des lobbies (français, anglais ou les deux).\n"
-            "`/toadette sq auteurs auteurs:` : noms d'utilisateur autorisés, séparés par des virgules.\n"
-            "`/toadette sq delais [sondage] [lobby] [suppression]` : ex. `24h` `1h` `4h`. `lobby:0` = pas de lobby.\n"
-            "`/toadette sq inscription [lien]` : lien du salon d'inscription (vide = aucun).\n"
-            "`/toadette sq ping-ajouter heure texte` / `ping-retirer heure` : pings quotidiens.\n"
-            "`/toadette sq options [vider-salon] [supprimer-pings]` : activer / désactiver.\n"
+            "`/toadette sq salon [salon]` : sans salon, SQ désactivées.\n"
+            "`/toadette sq langue` · `auteurs` · `inscription [lien]`\n"
+            "`/toadette sq heure-nettoyage heure:` : `off` = jamais vidé.\n"
+            "`/toadette sq heure-sondages heure:`\n"
+            "`/toadette sq delais [lobby] [suppression]` : ex. `1h` `4h`. `lobby:0` = pas de lobby.\n"
+            "`/toadette sq rappel-ajouter heure texte` / `rappel-retirer heure`\n"
+            "`/toadette sq categories [sub] [dropped]` : activer / désactiver.\n"
+            "`/toadette sq dropped duree:` · `dropped-salon [salon]` · `bouton-copier actif:`\n"
             "Tout se règle aussi dans `/toadette config` → SQ.",
-            "`/toadette sq salon [salon]`: SQ channel. No channel: SQ off.\n"
-            "`/toadette sq langue`: lobby language (French, English or both).\n"
-            "`/toadette sq auteurs auteurs:`: allowed usernames, comma separated.\n"
-            "`/toadette sq delais [sondage] [lobby] [suppression]`: e.g. `24h` `1h` `4h`. `lobby:0` = no lobby.\n"
-            "`/toadette sq inscription [lien]`: registration channel link (empty = none).\n"
-            "`/toadette sq ping-ajouter heure texte` / `ping-retirer heure`: daily pings.\n"
-            "`/toadette sq options [vider-salon] [supprimer-pings]`: turn on / off.\n"
+            "`/toadette sq salon [salon]`: no channel, SQ off.\n"
+            "`/toadette sq langue` · `auteurs` · `inscription [lien]`\n"
+            "`/toadette sq heure-nettoyage heure:`: `off` = never emptied.\n"
+            "`/toadette sq heure-sondages heure:`\n"
+            "`/toadette sq delais [lobby] [suppression]`: e.g. `1h` `4h`. `lobby:0` = no lobby.\n"
+            "`/toadette sq rappel-ajouter heure texte` / `rappel-retirer heure`\n"
+            "`/toadette sq categories [sub] [dropped]`: turn on / off.\n"
+            "`/toadette sq dropped duree:` · `dropped-salon [salon]` · `bouton-copier actif:`\n"
             "Everything can also be set in `/toadette config` → SQ.",
         )
 
@@ -144,7 +154,8 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "pourquoi** : la raison est obligatoire, et le drop n'est fait qu'une fois la popup validée "
             "(la fermer ne change rien). Le staff reçoit alors dans son salon qui drop, quelle war, à "
             "quelle heure et pourquoi. Un Dropped qui revote ✅, ❕ ou ❔ sort de Dropped, et le staff "
-            "en est aussi prévenu dans ce salon.",
+            "en est aussi prévenu dans ce salon.\n"
+            "**❕ Can sub** et **✖️ Dropped** peuvent être désactivés (séparément des SQ).",
             "Vote with the **buttons** under the poll: ✅ Can / ❕ Can sub / ❔ Not sure / ❌ Can't. "
             "One vote per person. You can change your vote, but not remove it.\n"
             "**Drop**: a ✅ or ❕ who clicks ❌ **less than 2h** before the war (default) becomes "
@@ -152,7 +163,8 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "reason is required, and the drop only happens once the popup is confirmed (closing it "
             "changes nothing). The staff then get who dropped, which war, when and why in their "
             "channel. A Dropped player voting ✅, ❕ or ❔ again leaves Dropped, and the staff are told "
-            "in that channel too.",
+            "in that channel too.\n"
+            "**❕ Can sub** and **✖️ Dropped** can be turned off (separately from SQs).",
         )
         add(
             "Bouton Copier", "Copy button",
@@ -186,7 +198,8 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "`/toadette war heure-sondages heure:` : heure de publication (ex. `23:35`).\n"
             "`/toadette war rappel-ajouter heure texte` / `rappel-retirer heure`.\n"
             "`/toadette war manquants [heure] [joueurs] [max_manquants] [message]` : `heure:off` désactive.\n"
-            "`/toadette war dropped duree:` : ex. `2h`, `0` = pas de Dropped.\n"
+            "`/toadette war categories [sub] [dropped]` : activer / désactiver.\n"
+            "`/toadette war dropped duree:` : délai, ex. `2h`.\n"
             "`/toadette war dropped-salon [salon]` : salon du staff pour les drops (vide = pas de raison).\n"
             "`/toadette war bouton-copier actif:`.\n"
             "Tout se règle aussi dans `/toadette config` → War. Les commandes `lineup-…` sont "
@@ -198,7 +211,8 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "`/toadette war heure-sondages heure:`: posting time (e.g. `23:35`).\n"
             "`/toadette war rappel-ajouter heure texte` / `rappel-retirer heure`.\n"
             "`/toadette war manquants [heure] [joueurs] [max_manquants] [message]`: `heure:off` turns it off.\n"
-            "`/toadette war dropped duree:`: e.g. `2h`, `0` = no Dropped.\n"
+            "`/toadette war categories [sub] [dropped]`: turn on / off.\n"
+            "`/toadette war dropped duree:`: window, e.g. `2h`.\n"
             "`/toadette war dropped-salon [salon]`: staff channel for drops (empty = no reason).\n"
             "`/toadette war bouton-copier actif:`.\n"
             "Everything can also be set in `/toadette config` → War. The `lineup-…` commands are "
@@ -266,6 +280,41 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "Everything can also be set in `/toadette config` → War → **📋 Line-up** button (more than 3 voice channels possible).",
         )
 
+    elif topic == "reminders":
+        embed.description = t(
+            "Un message de ton choix, dans le salon de ton choix, au jour et à l'heure de ton choix, "
+            "envoyé une seule fois ou répété.",
+            "Any message, in any channel, on any day and time, sent once or repeated.",
+        )
+        add(
+            "Jour et répétition", "Day and repeat",
+            "• **Jour** : `25/12`, `25/12/2027`, `demain`, `lundi`… Vide : la prochaine fois qu'il est cette heure.\n"
+            "• **Répétition** : `non`, `1 jour`, `3 jours`, `2 semaines`, `1 mois`, `6h`… "
+            "Elle part de la première date : un rappel mensuel du 31 tombe le dernier jour des mois plus courts.\n"
+            "• Un rappel non répété disparaît de la liste une fois envoyé.\n"
+            "• Si Toadette était éteinte à l'heure prévue, le rappel part au redémarrage s'il a moins d'une heure "
+            "de retard. Sinon, il est sauté.\n"
+            "• 25 rappels au maximum par serveur.",
+            "• **Day**: `25/12` (day/month), `25/12/2027`, `tomorrow`, `monday`… Empty: the next time it is that hour.\n"
+            "• **Repeat**: `no`, `1 day`, `3 days`, `2 weeks`, `1 month`, `6h`… "
+            "It counts from the first date: a monthly reminder on the 31st falls on the last day of shorter months.\n"
+            "• A non-repeated reminder leaves the list once sent.\n"
+            "• If Toadette was off at the set time, the reminder is sent on restart if it is less than an hour "
+            "late. Otherwise, it is skipped.\n"
+            "• 25 reminders at most per server.",
+        )
+        add(
+            "Commandes (Gérer le serveur)", "Commands (Manage Server)",
+            "`/toadette rappel ajouter salon heure texte [jour] [repetition]`\n"
+            "`/toadette rappel retirer rappel:` · `/toadette rappel liste`\n"
+            "Pour **modifier** un rappel : `/toadette config` → Rappels.\n"
+            "Les rappels quotidiens des SQ et des wars se règlent dans leurs propres sections.",
+            "`/toadette rappel ajouter salon heure texte [jour] [repetition]`\n"
+            "`/toadette rappel retirer rappel:` · `/toadette rappel liste`\n"
+            "To **edit** a reminder: `/toadette config` → Reminders.\n"
+            "The daily SQ and war reminders are set in their own sections.",
+        )
+
     elif topic == "purge":
         embed.description = t(
             "Chaque jour à l'heure réglée (**23:30** par défaut), Toadette vide les salons choisis. "
@@ -294,11 +343,11 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         )
         add(
             "Panneau /toadette config", "/toadette config panel",
-            "Un menu pour choisir la section (Général, SQ, War, Nettoyage ; la line-up est dans War), des menus pour "
+            "Un menu pour choisir la section (Général, SQ, War, Rappels, Nettoyage ; la line-up est dans War), des menus pour "
             "les salons, des boutons qui ouvrent des formulaires, et des boutons verts / gris pour les "
             "options. Chaque changement est enregistré tout de suite. Le panneau n'est visible que par "
             "toi et reste utilisable 15 min.",
-            "A menu to pick the section (General, SQ, War, Cleanup; the line-up is inside War), menus for channels, "
+            "A menu to pick the section (General, SQ, War, Reminders, Cleanup; the line-up is inside War), menus for channels, "
             "buttons that open forms, and green / grey buttons for options. Every change is saved right "
             "away. Only you can see the panel, and it stays usable for 15 min.",
         )
@@ -349,23 +398,23 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "Messages", "Messages",
             "• `@Nom du rôle` devient une vraie mention.\n"
             "• Dans une commande, `\\n` fait un retour à la ligne.\n"
-            "• Dans les formulaires de rappels et de pings, chaque message commence par une ligne avec "
+            "• Dans les formulaires de rappels SQ et War, chaque message commence par une ligne avec "
             "l'heure seule :\n```\n09:00\nOubliez pas de voter\n@Membres\n\n13:00\n…\n```",
             "• `@Role name` becomes a real mention.\n"
             "• In a command, `\\n` makes a line break.\n"
-            "• In the reminder and ping forms, each message starts with a line holding only the time:\n"
+            "• In the SQ and War reminder forms, each message starts with a line holding only the time:\n"
             "```\n09:00\nDon't forget to vote\n@Members\n\n13:00\n…\n```",
         )
         add(
             "Tout désactiver", "Turning things off",
             "SQ, wars ou line-up : la commande `salon` (ou `lineup-salon`) sans salon, ou le bouton rouge du panneau.\n"
-            "Lobbies : `/toadette sq delais lobby:0`. Dropped : `/toadette war dropped 0`. Joueurs manquants : "
+            "Lobbies : `/toadette sq delais lobby:0`. Vidage du salon SQ : `/toadette sq heure-nettoyage off`. Joueurs manquants : "
             "`/toadette war manquants heure:off`. Nettoyage : `/toadette nettoyage heure off`. "
-            "Bouton Copier, vidage du salon SQ, suppression des pings : boutons verts / gris du panneau.",
+            "Bouton Copier, Can sub, Dropped : boutons verts / gris du panneau.",
             "SQ, wars or line-up: the `salon` (or `lineup-salon`) command with no channel, or the panel's red button.\n"
-            "Lobbies: `/toadette sq delais lobby:0`. Dropped: `/toadette war dropped 0`. Missing players: "
+            "Lobbies: `/toadette sq delais lobby:0`. SQ channel emptying: `/toadette sq heure-nettoyage off`. Missing players: "
             "`/toadette war manquants heure:off`. Cleanup: `/toadette nettoyage heure off`. "
-            "Copy button, SQ channel emptying, ping deletion: the panel's green / grey buttons.",
+            "Copy button, Can sub, Dropped: the panel's green / grey buttons.",
         )
 
     else:  # Accueil
@@ -377,8 +426,8 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         )
         add(
             "🎮 SQ", "🎮 SQ",
-            "Planning → sondage de dispo → lobby privé pour les ✅ → tout est supprimé après l'event.",
-            "Schedule → availability poll → private lobby for the ✅ → everything deleted after the event.",
+            "Planning → salon vidé et sondages du jour postés chaque jour → lobby privé pour les ✅.",
+            "Schedule → channel emptied and day's polls posted every day → private lobby for the ✅.",
         )
         add(
             "⚔️ War", "⚔️ War",
@@ -386,6 +435,11 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "**📋 Line-up** : 9 min avant la war, un SUB est pingé pour chaque joueur de la line-up absent du vocal.",
             "One poll per war time every day, Dropped, Copy button, reminders and missing players.\n"
             "**📋 Line-up**: 9 min before the war, a SUB is pinged for each line-up player missing from voice.",
+        )
+        add(
+            "⏰ Rappels", "⏰ Reminders",
+            "Un message au jour et à l'heure de ton choix, répété ou non.",
+            "A message on the day and time of your choice, repeated or not.",
         )
         add(
             "🧹 Nettoyage", "🧹 Cleanup",

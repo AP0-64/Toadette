@@ -8,7 +8,23 @@ import re
 
 import discord
 
-from .settings import LANGUAGES, GuildSettings, Reminder, get_settings, save_settings
+from .reminders import (
+    MAX_REMINDERS,
+    change_timezone,
+    parse_repeat,
+    parse_start,
+    put_reminder,
+    repeat_text,
+)
+from .settings import (
+    LANGUAGES,
+    CustomReminder,
+    GuildSettings,
+    PollSettings,
+    Reminder,
+    get_settings,
+    save_settings,
+)
 from .text import mentions_to_names, resolve_mentions, tr
 from .timeutil import (
     format_duration,
@@ -20,10 +36,13 @@ from .timeutil import (
 )
 
 PANEL_COLOR = 0xF47FFF
-SECTIONS = ("general", "sq", "war", "purge")  # Menu ; la line-up est une page de War
+SECTIONS = ("general", "sq", "war", "reminders", "purge")  # Menu ; la line-up est une page de War
 # Salons textuels classiques et salons d'annonces (Discord les traite pareil pour écrire)
 TEXT_CHANNELS = [discord.ChannelType.text, discord.ChannelType.news]
-SECTION_OF = {"lineup": "war", "drops": "war", "status": "general", "updates": "general"}  # Page -> section du menu
+# Page -> section du menu
+SECTION_OF = {
+    "lineup": "war", "drops": "war", "sq_drops": "sq", "status": "general", "updates": "general",
+}
 _TIME_LINE = re.compile(r"^\s*\d{1,2}\s*([:hH]\s*(\d{2})?)?\s*$")
 
 
@@ -37,6 +56,8 @@ def section_name(section: str, lang: str) -> str:
         "war": "War",
         "lineup": tr(lang, "War : line-up", "War: line-up"),
         "drops": tr(lang, "War : drops", "War: drops"),
+        "sq_drops": tr(lang, "SQ : drops", "SQ: drops"),
+        "reminders": tr(lang, "Rappels", "Reminders"),
         "status": tr(lang, "Général : allumage / arrêt", "General: start / stop"),
         "updates": tr(lang, "Général : mises à jour", "General: updates"),
         "purge": tr(lang, "Nettoyage", "Cleanup"),
@@ -87,6 +108,38 @@ def format_reminders(reminders: list[Reminder], guild: discord.Guild) -> str:
     )
 
 
+def reminder_label(reminder: CustomReminder, settings: GuildSettings, lang: str) -> str:
+    """Un rappel libre sur une ligne sans mention : « 25/12 20:30 (tous les mois) — texte »."""
+    when = datetime.datetime.fromtimestamp(reminder.next_at, zone(settings.timezone))
+    text = reminder.text.replace("\n", " ")
+    return f"{when:%d/%m %H:%M} ({repeat_text(reminder, lang)}) — {text}"[:100]
+
+
+def custom_reminders_text(reminders: list[CustomReminder], lang: str) -> str:
+    """Rappels libres, du plus proche au plus lointain (limite de Discord : 4096 caractères)."""
+    text = ""
+    for index, r in enumerate(reminders):
+        preview = r.text.replace("\n", " ⏎ ")
+        line = (
+            f"• <t:{r.next_at}:f> (<t:{r.next_at}:R>) <#{r.channel_id}> — *{repeat_text(r, lang)}*\n"
+            f"  {preview[:120]}{'…' if len(preview) > 120 else ''}\n"
+        )
+        if len(text) + len(line) > 4000:
+            return f"{text}… +{len(reminders) - index}"
+        text += line
+    return text or tr(lang, "Aucun rappel prévu.", "No reminder scheduled.")
+
+
+def categories_text(options: PollSettings, lang: str) -> str:
+    """Catégories activées, et quand un ❌ compte comme Dropped."""
+    lines = [f"❕ Can sub : {on_off(options.sub, lang)}", f"✖️ Dropped : {on_off(options.dropped, lang)}"]
+    if options.dropped:
+        window = format_duration(options.drop_window)
+        lines.append(tr(lang, f"Dropped si → ❌ à moins de **{window}**", f"Dropped if → ❌ less than **{window}** before"))
+        lines.append(f"{tr(lang, 'Raisons', 'Reasons')} : {channel_text(options.drop_channel_id, lang)}")
+    return "\n".join(lines)
+
+
 def on_off(value: bool, lang: str) -> str:
     """✅ oui / ❌ non."""
     return tr(lang, "✅ oui", "✅ yes") if value else tr(lang, "❌ non", "❌ no")
@@ -135,6 +188,10 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
         )
         embed.add_field(name="SQ", value=channel_text(sq.channel_id, lang))
         embed.add_field(
+            name=tr(lang, "Rappels", "Reminders"),
+            value=str(len(settings.reminders)) if settings.reminders else tr(lang, "aucun", "none"),
+        )
+        embed.add_field(
             name="War",
             value=(
                 f"{tr(lang, 'Sondages', 'Polls')} : {channel_text(war.channel_id, lang)}\n"
@@ -182,10 +239,10 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
     elif section == "sq":
         embed.description = tr(
             lang,
-            "Quand un planning est posté dans le salon SQ, Toadette poste un sondage "
-            "par event, ouvre un lobby pour les ✅ puis supprime tout après l'event.",
-            "When a schedule is posted in the SQ channel, Toadette posts a poll per "
-            "event, opens a lobby for the ✅ then deletes everything after the event.",
+            "Toadette retient le planning posté dans le salon SQ. Chaque jour, elle vide le salon, puis "
+            "poste les sondages des SQ des 24h suivantes et ouvre un lobby pour les ✅ avant chaque SQ.",
+            "Toadette remembers the schedule posted in the SQ channel. Every day, she empties the channel, "
+            "then posts the polls for the next 24 hours' SQs and opens a lobby for the ✅ before each SQ.",
         )
         embed.add_field(name=tr(lang, "Salon", "Channel"), value=channel_text(sq.channel_id, lang))
         embed.add_field(name=tr(lang, "Langue", "Language"), value=LANGUAGES[sq.language])
@@ -195,15 +252,17 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
             inline=False,
         )
         embed.add_field(
-            name=tr(lang, "Délais", "Timings"),
+            name=tr(lang, "Horaires", "Times"),
             value=tr(
                 lang,
-                f"Sondage **{format_duration(sq.poll_before)}** avant l'event\n"
-                f"Lobby **{format_duration(sq.lobby_before)}** avant\n"
-                f"Suppression **{format_duration(sq.cleanup_after)}** après le début",
-                f"Poll **{format_duration(sq.poll_before)}** before the event\n"
-                f"Lobby **{format_duration(sq.lobby_before)}** before\n"
-                f"Deleted **{format_duration(sq.cleanup_after)}** after the start",
+                f"Salon vidé à **{sq.clean_time or 'jamais'}**\n"
+                f"Sondages du jour à **{sq.polls_time}**\n"
+                f"Lobby **{format_duration(sq.lobby_before)}** avant l'event, "
+                f"supprimé **{format_duration(sq.cleanup_after)}** après le début",
+                f"Channel emptied at **{sq.clean_time or 'never'}**\n"
+                f"Day's polls at **{sq.polls_time}**\n"
+                f"Lobby **{format_duration(sq.lobby_before)}** before the event, "
+                f"deleted **{format_duration(sq.cleanup_after)}** after the start",
             ),
             inline=False,
         )
@@ -215,20 +274,14 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
         embed.add_field(
             name=tr(
                 lang,
-                "Pings (supprimés quand plus aucun sondage n'est au-dessus)",
-                "Pings (deleted once no poll is left above them)",
+                "Rappels (seulement s'il reste une SQ dans la journée)",
+                "Reminders (only if an SQ is left that day)",
             ),
             value=reminders_text(sq.pings, lang),
             inline=False,
         )
-        embed.add_field(
-            name=tr(lang, "Vider le salon à chaque planning", "Empty the channel on each schedule"),
-            value=on_off(sq.clear_on_planning, lang),
-        )
-        embed.add_field(
-            name=tr(lang, "Supprimer les pings", "Delete the pings"),
-            value=on_off(sq.delete_pings, lang),
-        )
+        embed.add_field(name=tr(lang, "Catégories", "Categories"), value=categories_text(sq, lang))
+        embed.add_field(name=tr(lang, "Bouton Copier", "Copy button"), value=on_off(sq.copy_button, lang))
 
     elif section == "war":
         embed.description = tr(
@@ -246,16 +299,7 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
             value=", ".join(war.hours),
         )
         embed.add_field(name=tr(lang, "Sondages postés à", "Polls posted at"), value=war.polls_time)
-        embed.add_field(
-            name="Dropped",
-            value=tr(
-                lang,
-                f"✅/❕ → ❌ à moins de **{format_duration(war.drop_window)}**\n"
-                f"{tr(lang, 'Raisons', 'Reasons')} : {channel_text(war.drop_channel_id, lang)}",
-                f"✅/❕ → ❌ less than **{format_duration(war.drop_window)}** before\n"
-                f"Reasons: {channel_text(war.drop_channel_id, lang)}",
-            ),
-        )
+        embed.add_field(name=tr(lang, "Catégories", "Categories"), value=categories_text(war, lang))
         embed.add_field(
             name=tr(lang, "Rappels", "Reminders"),
             value=reminders_text(war.reminders, lang),
@@ -332,31 +376,38 @@ def describe(settings: GuildSettings, section: str, lang: str) -> discord.Embed:
             inline=False,
         )
 
-    elif section == "drops":
+    elif section in ("drops", "sq_drops"):
+        options = war if section == "drops" else sq
+        window = format_duration(options.drop_window)
         embed.description = tr(
             lang,
-            f"Un joueur ✅ ou ❕ qui clique ❌ moins de **{format_duration(war.drop_window)}** avant la "
-            "war passe en ✖️ Dropped. Si un salon est choisi ici, une popup lui demande d'abord "
+            f"Un joueur ✅ ou ❕ qui clique ❌ moins de **{window}** avant "
+            "passe en ✖️ Dropped. Si un salon est choisi ici, une popup lui demande d'abord "
             "pourquoi (raison obligatoire) : le drop n'est fait que s'il valide, et le staff reçoit "
-            "dans ce salon qui drop, quelle war, à quelle heure et pourquoi. Sans salon, le drop est "
+            "dans ce salon qui drop, quand et pourquoi. Sans salon, le drop est "
             "fait directement, sans raison.",
-            f"A ✅ or ❕ player who clicks ❌ less than **{format_duration(war.drop_window)}** before the "
-            "war becomes ✖️ Dropped. If a channel is chosen here, a popup first asks why (reason "
-            "required): the drop only happens once confirmed, and the staff get who dropped, which "
-            "war, when and why in this channel. With no channel, the drop happens right away, with "
+            f"A ✅ or ❕ player who clicks ❌ less than **{window}** before "
+            "becomes ✖️ Dropped. If a channel is chosen here, a popup first asks why (reason "
+            "required): the drop only happens once confirmed, and the staff get who dropped, "
+            "when and why in this channel. With no channel, the drop happens right away, with "
             "no reason.",
         )
+        embed.add_field(name="✖️ Dropped", value=on_off(options.dropped, lang))
         embed.add_field(
-            name=tr(lang, "Salon des drops", "Drops channel"), value=channel_text(war.drop_channel_id, lang)
+            name=tr(lang, "Salon des drops", "Drops channel"), value=channel_text(options.drop_channel_id, lang)
         )
         embed.add_field(
             name=tr(lang, "Délai", "Window"),
-            value=tr(
-                lang,
-                f"{format_duration(war.drop_window)} (bouton Horaires & titre de la page War)",
-                f"{format_duration(war.drop_window)} (Times & title button on the War page)",
-            ),
+            value=tr(lang, f"{window} (bouton Horaires de la page précédente)", f"{window} (Times button on the previous page)"),
         )
+
+    elif section == "reminders":
+        embed.description = custom_reminders_text(settings.reminders, lang)
+        embed.set_footer(text=tr(
+            lang,
+            "Un message dans le salon de ton choix, au jour et à l'heure de ton choix, répété ou non.",
+            "A message in the channel of your choice, on the day and time of your choice, repeated or not.",
+        ))
 
     else:
         embed.description = tr(
@@ -388,6 +439,7 @@ class ConfigPanel(discord.ui.View):
         self.guild = guild
         self.lang = lang
         self.section = section
+        self.reminder_id: int | None = None  # Rappel libre choisi dans le menu
         self.build()
 
     @property
@@ -427,12 +479,12 @@ class ConfigPanel(discord.ui.View):
         elif self.section == "sq":
             self.add_item(ChannelPicker(self, "sq", s.sq.channel_id, self.t("Salon SQ", "SQ channel")))
             self.add_item(LanguageSelect(self, "sq", s.sq.language))
-            self.add_item(ModalButton(self, self.t("Délais", "Timings"), SQTimingsModal, 3))
+            self.add_item(ModalButton(self, self.t("Horaires", "Times"), SQTimingsModal, 3))
             self.add_item(ModalButton(self, self.t("Planning & inscription", "Schedule & registration"), SQPlanningModal, 3))
-            self.add_item(ModalButton(self, "Pings", SQPingsModal, 3))
+            self.add_item(ModalButton(self, self.t("Rappels", "Reminders"), SQPingsModal, 3))
+            self.add_item(PageButton(self, "sq_drops", "✖️ Drops", 3))
             self.add_item(DisableButton(self, "sq", 4))
-            self.add_item(ToggleButton(self, "sq", "clear_on_planning", ("Vider au planning", "Empty on schedule")))
-            self.add_item(ToggleButton(self, "sq", "delete_pings", ("Supprimer les pings", "Delete pings")))
+            self.add_poll_toggles("sq")
         elif self.section == "war":
             self.add_item(ChannelPicker(self, "war", s.war.channel_id, self.t("Salon des wars", "War channel")))
             self.add_item(LanguageSelect(self, "war", s.war.language))
@@ -442,25 +494,43 @@ class ConfigPanel(discord.ui.View):
             self.add_item(PageButton(self, "lineup", "📋 Line-up", 3))
             self.add_item(PageButton(self, "drops", "✖️ Drops", 3))
             self.add_item(DisableButton(self, "war", 4))
-            self.add_item(ToggleButton(self, "war", "copy_button", ("Bouton Copier", "Copy button")))
+            self.add_poll_toggles("war")
         elif self.section == "lineup":
             self.add_item(ChannelPicker(self, "lineup", s.lineup.channel_id, self.t("Salon de la line-up", "Line-up channel")))
             self.add_item(VoicePicker(self))
             self.add_item(ModalButton(self, self.t("Délai & message", "Timing & message"), LineupModal, 3))
             self.add_item(DisableButton(self, "lineup", 3))
             self.add_item(PageButton(self, "war", self.t("⚔️ Retour à War", "⚔️ Back to War"), 4))
-        elif self.section == "drops":
+        elif self.section in ("drops", "sq_drops"):
+            section = SECTION_OF[self.section]
             self.add_item(ChannelPicker(
-                self, "war", s.war.drop_channel_id,
+                self, section, getattr(s, section).drop_channel_id,
                 self.t("Salon où le staff reçoit les drops", "Channel where staff get drops"),
                 attribute="drop_channel_id",
             ))
-            self.add_item(ClearDropChannelButton(self))
-            self.add_item(PageButton(self, "war", self.t("⚔️ Retour à War", "⚔️ Back to War"), 2))
+            self.add_item(ClearDropChannelButton(self, section))
+            self.add_item(PageButton(self, section, self.t("⬅️ Retour", "⬅️ Back"), 2))
+        elif self.section == "reminders":
+            if s.reminders:
+                self.add_item(ReminderSelect(self))
+            self.add_item(AddReminderButton(self))
+            if self.selected_reminder() is not None:
+                self.add_item(EditReminderButton(self))
+                self.add_item(DeleteReminderButton(self))
         else:
             self.add_item(PurgePicker(self))
             self.add_item(ModalButton(self, self.t("Heure", "Time"), PurgeTimeModal, 2))
             self.add_item(DisableButton(self, "purge", 2))
+
+    def add_poll_toggles(self, section: str) -> None:
+        """Options des sondages : bouton Copier, Can sub et Dropped."""
+        self.add_item(ToggleButton(self, section, "copy_button", ("Copier", "Copy")))
+        self.add_item(ToggleButton(self, section, "sub", ("❕ Can sub", "❕ Can sub")))
+        self.add_item(ToggleButton(self, section, "dropped", ("✖️ Dropped", "✖️ Dropped")))
+
+    def selected_reminder(self) -> CustomReminder | None:
+        """Rappel libre choisi dans le menu (None s'il n'existe plus)."""
+        return next((r for r in self.settings.reminders if r.id == self.reminder_id), None)
 
     def embed(self) -> discord.Embed:
         """Résumé de la section affichée."""
@@ -479,7 +549,7 @@ class ConfigPanel(discord.ui.View):
 
 
 async def after_change(settings: GuildSettings, section: str) -> None:
-    """Effets immédiats d'un changement : sondages de war manquants, annonce de mise à jour."""
+    """Effets immédiats d'un changement : sondages manquants, boutons, annonce de mise à jour."""
     if section in ("general", "updates"):
         # Salon des mises à jour choisi : il reçoit tout de suite la dernière version
         # pylint: disable-next=import-outside-toplevel
@@ -490,6 +560,10 @@ async def after_change(settings: GuildSettings, section: str) -> None:
         from .war import post_war_polls, refresh_copy_buttons
         await post_war_polls(settings)
         await refresh_copy_buttons(settings)
+    if section == "sq":
+        # pylint: disable-next=import-outside-toplevel
+        from .sq import post_sq_polls
+        await post_sq_polls(settings)
 
 
 async def send_error(interaction: discord.Interaction, message: str) -> None:
@@ -559,16 +633,82 @@ class ChannelPicker(discord.ui.ChannelSelect):
 class ClearDropChannelButton(discord.ui.Button):
     """Plus de salon des drops : plus de raison demandée."""
 
-    def __init__(self, panel: ConfigPanel) -> None:
+    def __init__(self, panel: ConfigPanel, section: str) -> None:
         super().__init__(
             label=panel.t("Pas de salon (pas de raison)", "No channel (no reason)"),
             style=discord.ButtonStyle.danger, row=2,
         )
         self.panel = panel
+        self.section = section
 
     async def callback(self, interaction: discord.Interaction) -> None:
         settings = self.panel.settings
-        settings.war.drop_channel_id = None
+        getattr(settings, self.section).drop_channel_id = None
+        await self.panel.save(interaction, settings)
+
+
+class ReminderSelect(discord.ui.Select):
+    """Choix d'un rappel libre à modifier ou supprimer."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        self.panel = panel
+        super().__init__(
+            row=1,
+            placeholder=panel.t("Choisir un rappel à modifier ou supprimer", "Pick a reminder to edit or delete"),
+            options=[
+                discord.SelectOption(
+                    label=reminder_label(r, panel.settings, panel.lang), value=str(r.id),
+                    default=r.id == panel.reminder_id,
+                )
+                for r in panel.settings.reminders[:MAX_REMINDERS]
+            ],
+        )
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        self.panel.reminder_id = int(self.values[0])
+        await self.panel.refresh(interaction)
+
+
+class AddReminderButton(discord.ui.Button):
+    """Ouvre le formulaire d'un nouveau rappel."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(
+            label=panel.t("➕ Ajouter", "➕ Add"), style=discord.ButtonStyle.success, row=2,
+            disabled=len(panel.settings.reminders) >= MAX_REMINDERS,
+        )
+        self.panel = panel
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_modal(ReminderModal(self.panel, None))
+
+
+class EditReminderButton(discord.ui.Button):
+    """Ouvre le formulaire du rappel choisi."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(label=panel.t("Modifier", "Edit"), style=discord.ButtonStyle.primary, row=2)
+        self.panel = panel
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        reminder = self.panel.selected_reminder()
+        if reminder is None:  # Envoyé ou supprimé entre-temps
+            await self.panel.refresh(interaction)
+            return
+        await interaction.response.send_modal(ReminderModal(self.panel, reminder))
+
+
+class DeleteReminderButton(discord.ui.Button):
+    """Supprime le rappel choisi."""
+
+    def __init__(self, panel: ConfigPanel) -> None:
+        super().__init__(label=panel.t("Supprimer", "Delete"), style=discord.ButtonStyle.danger, row=2)
+        self.panel = panel
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        settings = self.panel.settings
+        settings.reminders = [r for r in settings.reminders if r.id != self.panel.reminder_id]
+        self.panel.reminder_id = None
         await self.panel.save(interaction, settings)
 
 
@@ -722,7 +862,7 @@ class TimezoneModal(PanelModal):
             ))
             return
         settings = self.panel.settings
-        settings.timezone = name
+        change_timezone(settings, name)
         await self.panel.save(interaction, settings)
 
 
@@ -752,39 +892,49 @@ class StatusModal(PanelModal):
 
 
 class SQTimingsModal(PanelModal):
-    """Délais des SQ."""
+    """Horaires des SQ : vidage du salon, sondages, lobby, Dropped."""
 
     def __init__(self, panel: ConfigPanel) -> None:
-        super().__init__(panel, panel.t("SQ : délais", "SQ: timings"))
+        super().__init__(panel, panel.t("SQ : horaires", "SQ: times"))
         sq = panel.settings.sq
-        self.poll = self.field(
-            panel.t("Sondage avant l'event (ex. 24h)", "Poll before the event (e.g. 24h)"),
-            format_duration(sq.poll_before), max_length=16,
+        self.clean = self.field(
+            panel.t("Salon vidé à (ex. 23:30, vide = jamais)", "Channel emptied at (empty = never)"),
+            sq.clean_time or "", required=False, max_length=8,
+        )
+        self.polls = self.field(
+            panel.t("Sondages du jour postés à (ex. 23:35)", "Day's polls posted at (e.g. 23:35)"),
+            sq.polls_time, max_length=8,
         )
         self.lobby = self.field(
             panel.t("Lobby avant l'event (ex. 1h)", "Lobby before the event (e.g. 1h)"),
             format_duration(sq.lobby_before), max_length=16,
         )
         self.cleanup = self.field(
-            panel.t("Suppression après le début (ex. 4h)", "Deleted after the start (e.g. 4h)"),
+            panel.t("Lobby supprimé après le début (ex. 4h)", "Lobby deleted after the start (e.g. 4h)"),
             format_duration(sq.cleanup_after), max_length=16,
+        )
+        self.drop = self.field(
+            panel.t("Dropped si ❌ à moins de (ex. 2h)", "Dropped if ❌ less than (e.g. 2h)"),
+            format_duration(sq.drop_window), max_length=16,
         )
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         try:
-            poll, lobby, cleanup = (
-                parse_duration(f.value) for f in (self.poll, self.lobby, self.cleanup)
+            clean = parse_time(self.clean.value) if self.clean.value.strip() else None
+            polls = parse_time(self.polls.value)
+            lobby, cleanup, drop = (
+                parse_duration(f.value) for f in (self.lobby, self.cleanup, self.drop)
             )
         except ValueError:
             await send_error(interaction, self.panel.t(
-                "Durée invalide. Exemples : 24h, 1h30, 90m.",
-                "Invalid duration. Examples: 24h, 1h30, 90m.",
+                "Heure ou durée invalide. Exemples : 20h30, 23:35 ; 1h30, 90m.",
+                "Invalid time or duration. Examples: 20h30, 23:35; 1h30, 90m.",
             ))
             return
         settings = self.panel.settings
-        settings.sq.poll_before, settings.sq.lobby_before, settings.sq.cleanup_after = (
-            poll, lobby, cleanup,
-        )
+        sq = settings.sq
+        sq.clean_time, sq.polls_time = clean, polls
+        sq.lobby_before, sq.cleanup_after, sq.drop_window = lobby, cleanup, drop
         await self.panel.save(interaction, settings)
 
 
@@ -816,7 +966,7 @@ REMINDERS_HELP_EN = "Time on its own line, message below"
 
 
 class RemindersModal(PanelModal):
-    """Messages programmés (pings SQ ou rappels de war)."""
+    """Rappels quotidiens des SQ ou des wars."""
 
     section = ""
     attribute = ""
@@ -850,12 +1000,12 @@ class RemindersModal(PanelModal):
 
 
 class SQPingsModal(RemindersModal):
-    """Pings du salon SQ."""
+    """Rappels du salon SQ."""
 
     section, attribute = "sq", "pings"
 
     def __init__(self, panel: ConfigPanel) -> None:
-        super().__init__(panel, panel.t("SQ : pings", "SQ: pings"))
+        super().__init__(panel, panel.t("SQ : rappels", "SQ: reminders"))
 
 
 class WarRemindersModal(RemindersModal):
@@ -1002,4 +1152,86 @@ class PurgeTimeModal(PanelModal):
             return
         settings = self.panel.settings
         settings.purge.time = value
+        await self.panel.save(interaction, settings)
+
+
+class ReminderModal(PanelModal):
+    """Ajout ou modification d'un rappel libre."""
+
+    def __init__(self, panel: ConfigPanel, reminder: CustomReminder | None) -> None:
+        super().__init__(
+            panel,
+            panel.t("Nouveau rappel", "New reminder") if reminder is None
+            else panel.t("Modifier le rappel", "Edit the reminder"),
+        )
+        self.reminder_id = reminder.id if reminder else None
+        day = hhmm = repeat = text = ""
+        if reminder:
+            when = datetime.datetime.fromtimestamp(reminder.next_at, zone(panel.settings.timezone))
+            day, hhmm = f"{when:%d/%m/%Y}", f"{when:%H:%M}"
+            repeat = repeat_text(reminder, panel.lang) if reminder.every else panel.t("non", "no")
+            text = mentions_to_names(panel.guild, reminder.text)
+        self.channel: discord.ui.ChannelSelect = discord.ui.ChannelSelect(
+            channel_types=TEXT_CHANNELS, required=True,
+            default_values=[discord.Object(id=reminder.channel_id)] if reminder else [],
+        )
+        self.add_item(discord.ui.Label(text=panel.t("Salon", "Channel"), component=self.channel))
+        self.day = self.described(
+            panel.t("Jour", "Day"),
+            panel.t(
+                "25/12, 25/12/2027, demain, lundi… Vide : la prochaine fois qu'il est cette heure.",
+                "25/12 (day/month), 25/12/2027, tomorrow, monday… Empty: next time it is that hour.",
+            ),
+            default=day, required=False, max_length=20,
+        )
+        self.time = self.described(panel.t("Heure", "Time"), "20h30, 9:00…", default=hhmm, max_length=8)
+        self.repeat = self.described(
+            panel.t("Répétition", "Repeat"),
+            panel.t("non, 1 jour, 3 jours, 2 semaines, 1 mois, 6h…", "no, 1 day, 3 days, 2 weeks, 1 month, 6h…"),
+            default=repeat, required=False, max_length=30, placeholder=panel.t("non", "no"),
+        )
+        self.text = self.described(
+            "Message", None, default=text, style=discord.TextStyle.paragraph, max_length=1500,
+            placeholder=panel.t("@Membres réunion ce soir !", "@Members meeting tonight!"),
+        )
+
+    def described(self, label: str, description: str | None, **kwargs) -> discord.ui.TextInput:
+        """Ajoute un champ texte avec une explication sous son nom."""
+        item: discord.ui.TextInput = discord.ui.TextInput(**kwargs)
+        self.add_item(discord.ui.Label(text=label, description=description, component=item))
+        return item
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        settings = self.panel.settings
+        if self.reminder_id is None and len(settings.reminders) >= MAX_REMINDERS:
+            await send_error(interaction, self.panel.t(
+                f"{MAX_REMINDERS} rappels au maximum.", f"{MAX_REMINDERS} reminders at most.",
+            ))
+            return
+        try:
+            repeat = parse_repeat(self.repeat.value)
+        except ValueError:
+            await send_error(interaction, self.panel.t(
+                f"Répétition invalide : `{self.repeat.value}`. Exemples : non, 1 jour, 2 semaines, 1 mois, 6h.",
+                f"Invalid repeat: `{self.repeat.value}`. Examples: no, 1 day, 2 weeks, 1 month, 6h.",
+            ))
+            return
+        try:
+            start = parse_start(
+                self.day.value, self.time.value, datetime.datetime.now(zone(settings.timezone))
+            )
+        except (ValueError, OverflowError):
+            await send_error(interaction, self.panel.t(
+                "Jour ou heure invalide, ou déjà passé. Exemples : 25/12, demain, lundi ; 20h30.",
+                "Invalid or past day or time. Examples: 25/12 (day/month), tomorrow, monday; 20:30.",
+            ))
+            return
+        text = resolve_mentions(self.panel.guild, self.text.value.strip())
+        if not text:
+            await send_error(interaction, self.panel.t("Le message est vide.", "The message is empty."))
+            return
+        reminder = put_reminder(
+            settings, self.channel.values[0].id, text, start, repeat, self.reminder_id
+        )
+        self.panel.reminder_id = reminder.id
         await self.panel.save(interaction, settings)

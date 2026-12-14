@@ -20,8 +20,7 @@ from dataclasses import dataclass
 
 import discord
 
-from .client import client
-from .polls import resolve_channel
+from .client import client, resolve_channel
 from .settings import GuildSettings
 from .timeutil import ZoneInfo, at_time, zone
 

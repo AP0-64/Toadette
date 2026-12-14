@@ -75,3 +75,10 @@ def is_due(hhmm: str, tz: ZoneInfo, last: datetime.datetime, now: datetime.datet
     """L'heure "HH:MM" (dans tz) est-elle passée entre last (exclu) et now (inclus) ?"""
     days = {last.astimezone(tz).date(), now.astimezone(tz).date()}
     return any(last < at_time(day, hhmm, tz) <= now for day in days)
+
+
+def last_time(hhmm: str, tz: ZoneInfo, now: datetime.datetime) -> datetime.datetime:
+    """Dernière fois qu'il a été "HH:MM" (dans tz), maintenant compris."""
+    today = now.astimezone(tz).date()
+    moment = at_time(today, hhmm, tz)
+    return moment if moment <= now else at_time(today - datetime.timedelta(days=1), hhmm, tz)

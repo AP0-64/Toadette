@@ -1,7 +1,7 @@
 """Langues, mentions de rôles et envoi des messages programmés."""
 import discord
 
-from .polls import resolve_channel
+from .client import resolve_channel
 
 
 def tr(language: str, french: str, english: str, sep: str = " / ") -> str:

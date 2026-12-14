@@ -4,6 +4,7 @@
 aux membres qui ont « Gérer le serveur » : vérifié par le bot, car Discord ne
 règle les permissions par défaut que pour /toadette en entier.
 """
+import datetime
 import zoneinfo
 
 import discord
@@ -11,10 +12,11 @@ from discord import app_commands
 
 from .client import tree
 from .help import TOPICS, HelpView, help_page
-from .panel import ConfigPanel, after_change, describe
-from .settings import LANGUAGES, GuildSettings, Reminder, get_settings, save_settings
+from .panel import ConfigPanel, after_change, describe, reminder_label
+from .reminders import MAX_REMINDERS, change_timezone, parse_repeat, parse_start, put_reminder
+from .settings import LANGUAGES, GuildSettings, PollSettings, Reminder, get_settings, save_settings
 from .text import resolve_mentions, tr, ui_language
-from .timeutil import format_duration, is_timezone, parse_duration, parse_time, parse_times
+from .timeutil import format_duration, is_timezone, parse_duration, parse_time, parse_times, zone
 
 LANGUAGE_CHOICES = [app_commands.Choice(name=label, value=value) for value, label in LANGUAGES.items()]
 OFF_WORDS = {"off", "non", "aucun", "none", "désactivé", "desactive"}
@@ -71,6 +73,69 @@ def reminder_choices(reminders: list[Reminder], current: str) -> list[app_comman
 def is_off(value: str) -> bool:
     """« off », « non »… : désactiver."""
     return value.strip().lower() in OFF_WORDS
+
+
+# --- Réglages communs aux sondages de war et de SQ ------------------------------
+
+def poll_settings(settings: GuildSettings, section: str) -> PollSettings:
+    """Réglages des sondages de la section ("war" ou "sq")."""
+    return settings.war if section == "war" else settings.sq
+
+
+async def set_categories(
+    interaction: discord.Interaction, section: str, sub: bool | None, dropped: bool | None
+) -> None:
+    """Active ou désactive Can sub et Dropped."""
+    settings = settings_of(interaction)
+    options = poll_settings(settings, section)
+    if sub is not None:
+        options.sub = sub
+    if dropped is not None:
+        options.dropped = dropped
+    await done(interaction, settings, section, "Catégories modifiées.", "Categories updated.")
+
+
+async def set_copy_button(interaction: discord.Interaction, section: str, active: bool) -> None:
+    """Affiche ou cache le bouton Copier (aussi sur les sondages déjà postés)."""
+    settings = settings_of(interaction)
+    poll_settings(settings, section).copy_button = active
+    await done(
+        interaction, settings, section,
+        "Bouton Copier activé." if active else "Bouton Copier désactivé.",
+        "Copy button on." if active else "Copy button off.",
+    )
+
+
+async def set_drop_channel(
+    interaction: discord.Interaction, section: str, channel: discord.TextChannel | None
+) -> None:
+    """Salon où le staff reçoit chaque drop avec sa raison."""
+    settings = settings_of(interaction)
+    poll_settings(settings, section).drop_channel_id = channel.id if channel else None
+    if channel:
+        await done(
+            interaction, settings, section,
+            f"Les drops et leur raison seront envoyés dans {channel.mention}.",
+            f"Drops and their reason will be sent to {channel.mention}.",
+        )
+    else:
+        await done(interaction, settings, section, "Plus de raison demandée pour les drops.", "No more reason asked for drops.")
+
+
+async def set_drop_window(interaction: discord.Interaction, section: str, duration: str) -> None:
+    """Fenêtre avant l'event où passer à ❌ compte comme Dropped."""
+    try:
+        minutes = parse_duration(duration)
+    except ValueError:
+        await fail(interaction, f"Durée invalide : `{duration}`.", f"Invalid duration: `{duration}`.")
+        return
+    settings = settings_of(interaction)
+    poll_settings(settings, section).drop_window = minutes
+    await done(
+        interaction, settings, section,
+        f"Dropped si ❌ à moins de {format_duration(minutes)}.",
+        f"Dropped if ❌ less than {format_duration(minutes)} before.",
+    )
 
 
 # --- Groupes et droits -------------------------------------------------------
@@ -162,7 +227,7 @@ async def general_timezone(interaction: discord.Interaction, fuseau: str) -> Non
         await fail(interaction, f"Fuseau inconnu : `{fuseau}`.", f"Unknown time zone: `{fuseau}`.")
         return
     settings = settings_of(interaction)
-    settings.timezone = fuseau
+    change_timezone(settings, fuseau)
     await done(interaction, settings, "general", f"Fuseau : `{fuseau}`", f"Time zone: `{fuseau}`")
 
 
@@ -249,10 +314,10 @@ async def sq_channel(interaction: discord.Interaction, salon: discord.TextChanne
         await done(interaction, settings, "sq", "SQ désactivées.", "SQ turned off.")
 
 
-@sq_group.command(name="langue", description="Langue des lobbies / Lobby language")
+@sq_group.command(name="langue", description="Langue des SQ et des lobbies / SQ language")
 @app_commands.choices(langue=LANGUAGE_CHOICES)
 async def sq_language(interaction: discord.Interaction, langue: app_commands.Choice[str]) -> None:
-    """Langue des messages des lobbies."""
+    """Langue des lobbies et du bouton Copier."""
     settings = settings_of(interaction)
     settings.sq.language = langue.value
     await done(interaction, settings, "sq", f"Langue : {langue.name}", f"Language: {langue.name}")
@@ -267,42 +332,34 @@ async def sq_authors(interaction: discord.Interaction, auteurs: str) -> None:
     await done(interaction, settings, "sq", "Auteurs du planning modifiés.", "Schedule authors updated.")
 
 
-@sq_group.command(name="delais", description="Quand poster, ouvrir le lobby, supprimer / Timings")
+@sq_group.command(name="delais", description="Ouverture et suppression du lobby / Lobby timings")
 @app_commands.describe(
-    sondage="Avant l'event, ex. 24h / Before the event",
     lobby="Avant l'event, ex. 1h / Before the event",
     suppression="Après le début, ex. 4h / After the start",
 )
 async def sq_timings(
     interaction: discord.Interaction,
-    sondage: str | None = None,
     lobby: str | None = None,
     suppression: str | None = None,
 ) -> None:
-    """Délais du sondage, du lobby et de la suppression."""
+    """Ouverture et suppression du lobby."""
     settings = settings_of(interaction)
     sq = settings.sq
     try:
         # Tout est vérifié avant de modifier quoi que ce soit
-        poll, lobby_minutes, cleanup = (
-            parse_duration(v) if v else None for v in (sondage, lobby, suppression)
-        )
+        lobby_minutes, cleanup = (parse_duration(v) if v else None for v in (lobby, suppression))
     except ValueError:
         await fail(interaction, "Durée invalide. Exemples : 24h, 1h30, 90m.", "Invalid duration. Examples: 24h, 1h30, 90m.")
         return
     # "0" est une vraie valeur (ex. lobby 0 = pas de lobby) : seul un champ vide ne change rien
-    if poll is not None:
-        sq.poll_before = poll
     if lobby_minutes is not None:
         sq.lobby_before = lobby_minutes
     if cleanup is not None:
         sq.cleanup_after = cleanup
     await done(
         interaction, settings, "sq",
-        f"Sondage {format_duration(sq.poll_before)} avant, lobby {format_duration(sq.lobby_before)} avant, "
-        f"suppression {format_duration(sq.cleanup_after)} après.",
-        f"Poll {format_duration(sq.poll_before)} before, lobby {format_duration(sq.lobby_before)} before, "
-        f"deleted {format_duration(sq.cleanup_after)} after.",
+        f"Lobby ouvert {format_duration(sq.lobby_before)} avant, supprimé {format_duration(sq.cleanup_after)} après.",
+        f"Lobby opened {format_duration(sq.lobby_before)} before, deleted {format_duration(sq.cleanup_after)} after.",
     )
 
 
@@ -314,10 +371,10 @@ async def sq_registration(interaction: discord.Interaction, lien: str | None = N
     await done(interaction, settings, "sq", "Lien d'inscription modifié.", "Registration link updated.")
 
 
-@sq_group.command(name="ping-ajouter", description="Ping quotidien dans le salon SQ / Daily ping")
+@sq_group.command(name="rappel-ajouter", description="Rappel quotidien / Daily reminder")
 @app_commands.describe(heure="ex. 9h, 16:00", texte="ex. @Lounge — \\n = retour à la ligne / line break")
-async def sq_ping_add(interaction: discord.Interaction, heure: str, texte: str) -> None:
-    """Ajoute (ou remplace) le ping de cette heure."""
+async def sq_reminder_add(interaction: discord.Interaction, heure: str, texte: str) -> None:
+    """Ajoute (ou remplace) le rappel de cette heure."""
     try:
         hhmm = parse_time(heure)
     except ValueError:
@@ -325,42 +382,85 @@ async def sq_ping_add(interaction: discord.Interaction, heure: str, texte: str) 
         return
     settings = settings_of(interaction)
     settings.sq.pings = set_reminder(settings.sq.pings, hhmm, command_text(interaction, texte))
-    await done(interaction, settings, "sq", f"Ping de {hhmm} enregistré.", f"{hhmm} ping saved.")
+    await done(interaction, settings, "sq", f"Rappel de {hhmm} enregistré.", f"{hhmm} reminder saved.")
 
 
-@sq_group.command(name="options", description="Activer / désactiver des options / Turn options on or off")
-@app_commands.rename(vider="vider-salon", effacer_pings="supprimer-pings")
-@app_commands.describe(
-    vider="Vider le salon à chaque nouveau planning / Empty the channel on each schedule",
-    effacer_pings="Supprimer un ping quand plus aucun sondage n'est au-dessus / Delete pings",
-)
-async def sq_options(
-    interaction: discord.Interaction, vider: bool | None = None, effacer_pings: bool | None = None
-) -> None:
-    """Options activables des SQ."""
+@sq_group.command(name="heure-nettoyage", description="Heure où le salon SQ est vidé (off = jamais) / Cleanup time")
+@app_commands.describe(heure="ex. 23:30, ou off (épinglés gardés / pinned kept)")
+async def sq_clean_time(interaction: discord.Interaction, heure: str) -> None:
+    """Heure à laquelle le salon SQ est vidé chaque jour."""
     settings = settings_of(interaction)
-    if vider is not None:
-        settings.sq.clear_on_planning = vider
-    if effacer_pings is not None:
-        settings.sq.delete_pings = effacer_pings
-    await done(interaction, settings, "sq", "Options modifiées.", "Options updated.")
+    if is_off(heure):
+        settings.sq.clean_time = None
+        await done(interaction, settings, "sq", "Le salon SQ ne sera plus vidé.", "The SQ channel won't be emptied.")
+        return
+    try:
+        settings.sq.clean_time = parse_time(heure)
+    except ValueError:
+        await fail(interaction, f"Heure invalide : `{heure}`.", f"Invalid time: `{heure}`.")
+        return
+    await done(
+        interaction, settings, "sq",
+        f"Salon SQ vidé à {settings.sq.clean_time}.", f"SQ channel emptied at {settings.sq.clean_time}.",
+    )
 
 
-@sq_group.command(name="ping-retirer", description="Supprime un ping / Remove a ping")
-async def sq_ping_remove(interaction: discord.Interaction, heure: str) -> None:
-    """Retire le ping de cette heure."""
+@sq_group.command(name="heure-sondages", description="Heure des sondages du jour / Poll time")
+@app_commands.describe(heure="ex. 23:35 (sondages des SQ des 24h suivantes)")
+async def sq_polls_time(interaction: discord.Interaction, heure: str) -> None:
+    """Heure à laquelle les sondages des 24h suivantes sont postés."""
+    try:
+        hhmm = parse_time(heure)
+    except ValueError:
+        await fail(interaction, f"Heure invalide : `{heure}`.", f"Invalid time: `{heure}`.")
+        return
+    settings = settings_of(interaction)
+    settings.sq.polls_time = hhmm
+    await done(interaction, settings, "sq", f"Sondages postés à {hhmm}.", f"Polls posted at {hhmm}.")
+
+
+@sq_group.command(name="categories", description="Activer ❕ Can sub / ✖️ Dropped / Turn on or off")
+async def sq_categories(
+    interaction: discord.Interaction, sub: bool | None = None, dropped: bool | None = None
+) -> None:
+    """Catégories des sondages SQ."""
+    await set_categories(interaction, "sq", sub, dropped)
+
+
+@sq_group.command(name="dropped", description="Délai du Dropped (ex. 2h) / Dropped window")
+async def sq_dropped(interaction: discord.Interaction, duree: str) -> None:
+    """Délai du Dropped des SQ."""
+    await set_drop_window(interaction, "sq", duree)
+
+
+@sq_group.command(name="dropped-salon", description="Salon des drops et de leur raison / Drops channel")
+@app_commands.describe(salon="Salon du staff (vide = pas de raison demandée) / Staff channel (empty = no reason)")
+async def sq_drop_channel(interaction: discord.Interaction, salon: discord.TextChannel | None = None) -> None:
+    """Salon des drops de SQ."""
+    await set_drop_channel(interaction, "sq", salon)
+
+
+@sq_group.command(name="bouton-copier", description="Bouton Copier sous les sondages / Copy button")
+async def sq_copy_button(interaction: discord.Interaction, actif: bool) -> None:
+    """Bouton Copier des sondages SQ."""
+    await set_copy_button(interaction, "sq", actif)
+
+
+@sq_group.command(name="rappel-retirer", description="Supprime un rappel / Remove a reminder")
+async def sq_reminder_remove(interaction: discord.Interaction, heure: str) -> None:
+    """Retire le rappel de cette heure."""
     settings = settings_of(interaction)
     before = len(settings.sq.pings)
     settings.sq.pings = [p for p in settings.sq.pings if p.time != heure]
     if len(settings.sq.pings) == before:
-        await fail(interaction, f"Aucun ping à `{heure}`.", f"No ping at `{heure}`.")
+        await fail(interaction, f"Aucun rappel à `{heure}`.", f"No reminder at `{heure}`.")
         return
-    await done(interaction, settings, "sq", f"Ping de {heure} supprimé.", f"{heure} ping removed.")
+    await done(interaction, settings, "sq", f"Rappel de {heure} supprimé.", f"{heure} reminder removed.")
 
 
-@sq_ping_remove.autocomplete("heure")
-async def sq_ping_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
-    """Pings existants."""
+@sq_reminder_remove.autocomplete("heure")
+async def sq_reminder_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    """Rappels existants."""
     return reminder_choices(settings_of(interaction).sq.pings, current)
 
 
@@ -494,48 +594,30 @@ async def war_missing(
 
 @war_group.command(name="bouton-copier", description="Bouton Copier sous les sondages / Copy button")
 async def war_copy_button(interaction: discord.Interaction, actif: bool) -> None:
-    """Affiche ou cache le bouton Copier (aussi sur les sondages déjà postés)."""
-    settings = settings_of(interaction)
-    settings.war.copy_button = actif
-    await done(
-        interaction, settings, "war",
-        "Bouton Copier activé." if actif else "Bouton Copier désactivé.",
-        "Copy button on." if actif else "Copy button off.",
-    )
+    """Bouton Copier des sondages de war."""
+    await set_copy_button(interaction, "war", actif)
 
 
 @war_group.command(name="dropped-salon", description="Salon des drops et de leur raison / Drops channel")
 @app_commands.describe(salon="Salon du staff (vide = pas de raison demandée) / Staff channel (empty = no reason)")
 async def war_drop_channel(interaction: discord.Interaction, salon: discord.TextChannel | None = None) -> None:
-    """Salon où le staff reçoit chaque drop avec sa raison."""
-    settings = settings_of(interaction)
-    settings.war.drop_channel_id = salon.id if salon else None
-    if salon:
-        await done(
-            interaction, settings, "war",
-            f"Les drops et leur raison seront envoyés dans {salon.mention}.",
-            f"Drops and their reason will be sent to {salon.mention}.",
-        )
-    else:
-        await done(interaction, settings, "war", "Plus de raison demandée pour les drops.", "No more reason asked for drops.")
+    """Salon des drops de war."""
+    await set_drop_channel(interaction, "war", salon)
 
 
 @war_group.command(name="dropped", description="Délai du Dropped (ex. 2h) / Dropped window")
 @app_commands.describe(duree="Un ✅/❕ qui passe à ❌ à moins de cette durée de la war est Dropped")
 async def war_dropped(interaction: discord.Interaction, duree: str) -> None:
-    """Fenêtre avant la war où passer à ❌ compte comme Dropped."""
-    try:
-        minutes = parse_duration(duree)
-    except ValueError:
-        await fail(interaction, f"Durée invalide : `{duree}`.", f"Invalid duration: `{duree}`.")
-        return
-    settings = settings_of(interaction)
-    settings.war.drop_window = minutes
-    await done(
-        interaction, settings, "war",
-        f"Dropped si ❌ à moins de {format_duration(minutes)}.",
-        f"Dropped if ❌ less than {format_duration(minutes)} before.",
-    )
+    """Délai du Dropped des wars."""
+    await set_drop_window(interaction, "war", duree)
+
+
+@war_group.command(name="categories", description="Activer ❕ Can sub / ✖️ Dropped / Turn on or off")
+async def war_categories(
+    interaction: discord.Interaction, sub: bool | None = None, dropped: bool | None = None
+) -> None:
+    """Catégories des sondages de war."""
+    await set_categories(interaction, "war", sub, dropped)
 
 
 # --- /war : line-up -------------------------------------------------------------
@@ -600,6 +682,109 @@ async def lineup_options(
     if message:
         lineup.text = command_text(interaction, message)
     await done(interaction, settings, "lineup", "Line-up modifiée.", "Line-up updated.")
+
+
+# --- /rappel --------------------------------------------------------------------
+
+reminder_group = SettingsGroup(
+    name="rappel", description="Rappels libres, répétés ou non / Custom reminders", parent=toadette,
+)
+REPEAT_SUGGESTIONS = [
+    ("non", "Une seule fois / Once"),
+    ("1 jour", "Tous les jours / Every day"),
+    ("1 semaine", "Toutes les semaines / Every week"),
+    ("2 semaines", "Toutes les 2 semaines / Every 2 weeks"),
+    ("1 mois", "Tous les mois / Every month"),
+]
+
+
+@reminder_group.command(name="ajouter", description="Programmer un message / Schedule a message")
+@app_commands.describe(
+    salon="Salon du message / Channel",
+    heure="ex. 9h, 20:30",
+    texte="ex. @Membres réunion ! — \\n = retour à la ligne / line break",
+    jour="25/12, 25/12/2027, demain, lundi… (vide = prochaine fois) / DD/MM, monday…",
+    repetition="non, 3 jours, 2 semaines, 1 mois, 6h… / no, 3 days, 2 weeks…",
+)
+async def reminder_add(
+    interaction: discord.Interaction,
+    salon: discord.TextChannel,
+    heure: str,
+    texte: str,
+    jour: str = "",
+    repetition: str = "non",
+) -> None:
+    """Ajoute un rappel libre."""
+    settings = settings_of(interaction)
+    if len(settings.reminders) >= MAX_REMINDERS:
+        await fail(interaction, f"{MAX_REMINDERS} rappels au maximum.", f"{MAX_REMINDERS} reminders at most.")
+        return
+    try:
+        repeat = parse_repeat(repetition)
+    except ValueError:
+        await fail(
+            interaction,
+            f"Répétition invalide : `{repetition}`. Exemples : non, 1 jour, 2 semaines, 1 mois, 6h.",
+            f"Invalid repeat: `{repetition}`. Examples: no, 1 day, 2 weeks, 1 month, 6h.",
+        )
+        return
+    try:
+        start = parse_start(jour, heure, datetime.datetime.now(zone(settings.timezone)))
+    except (ValueError, OverflowError):
+        await fail(
+            interaction,
+            f"Jour ou heure invalide, ou déjà passé : `{jour} {heure}`. Exemples : 25/12, demain, lundi ; 20h30.",
+            f"Invalid or past day or time: `{jour} {heure}`. Examples: 25/12 (DD/MM), tomorrow, monday; 20:30.",
+        )
+        return
+    text = command_text(interaction, texte)
+    if not text:
+        await fail(interaction, "Le message est vide.", "The message is empty.")
+        return
+    reminder = put_reminder(settings, salon.id, text, start, repeat)
+    await done(
+        interaction, settings, "reminders",
+        f"Rappel prévu <t:{reminder.next_at}:F> dans {salon.mention}.",
+        f"Reminder set for <t:{reminder.next_at}:F> in {salon.mention}.",
+    )
+
+
+@reminder_add.autocomplete("repetition")
+async def repeat_autocomplete(_interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+    """Fréquences courantes (toute autre est acceptée)."""
+    current = current.lower()
+    return [
+        app_commands.Choice(name=label, value=value)
+        for value, label in REPEAT_SUGGESTIONS if current in label.lower() or current in value
+    ]
+
+
+@reminder_group.command(name="retirer", description="Supprimer un rappel / Remove a reminder")
+async def reminder_remove(interaction: discord.Interaction, rappel: int) -> None:
+    """Retire un rappel libre."""
+    settings = settings_of(interaction)
+    kept = [r for r in settings.reminders if r.id != rappel]
+    if len(kept) == len(settings.reminders):
+        await fail(interaction, f"Aucun rappel `{rappel}`.", f"No reminder `{rappel}`.")
+        return
+    settings.reminders = kept
+    await done(interaction, settings, "reminders", "Rappel supprimé.", "Reminder removed.")
+
+
+@reminder_remove.autocomplete("rappel")
+async def reminder_autocomplete(interaction: discord.Interaction, current: str) -> list[app_commands.Choice[int]]:
+    """Rappels prévus."""
+    settings, lang = settings_of(interaction), ui_language(interaction)
+    labels = [(reminder_label(r, settings, lang), r.id) for r in settings.reminders]
+    return [app_commands.Choice(name=n, value=i) for n, i in labels if current.lower() in n.lower()][:25]
+
+
+@reminder_group.command(name="liste", description="Rappels prévus / Scheduled reminders")
+async def reminder_list(interaction: discord.Interaction) -> None:
+    """Affiche les rappels libres."""
+    await interaction.response.send_message(
+        embed=describe(settings_of(interaction), "reminders", ui_language(interaction)), ephemeral=True
+    )
 
 
 # --- /nettoyage ---------------------------------------------------------------
