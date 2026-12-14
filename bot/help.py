@@ -343,13 +343,16 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         )
         add(
             "Panneau /toadette config", "/toadette config panel",
-            "Un menu pour choisir la section (Général, SQ, War, Rappels, Nettoyage ; la line-up est dans War), des menus pour "
-            "les salons, des boutons qui ouvrent des formulaires, et des boutons verts / gris pour les "
-            "options. Chaque changement est enregistré tout de suite. Le panneau n'est visible que par "
-            "toi et reste utilisable 15 min.",
-            "A menu to pick the section (General, SQ, War, Reminders, Cleanup; the line-up is inside War), menus for channels, "
-            "buttons that open forms, and green / grey buttons for options. Every change is saved right "
-            "away. Only you can see the panel, and it stays usable for 15 min.",
+            "L'**accueil** montre l'état de chaque section (🟢 activée, ⚪ désactivée). **Régler** ouvre une "
+            "section, puis **Ouvrir** un thème (sondages, rappels, drops, line-up…). Le menu du bas change de section.\n"
+            "Bouton bleu : formulaire. Bouton vert / gris : option activée / désactivée. "
+            "Chaque changement est enregistré tout de suite. Toi seul vois le panneau, qui se ferme "
+            "après 14 min sans clic. Les commandes de réglage ouvrent aussi la page concernée.",
+            "The **home page** shows the state of each section (🟢 on, ⚪ off). **Set up** opens a section, then "
+            "**Open** a theme (polls, reminders, drops, line-up…). The bottom menu switches section.\n"
+            "Blue button: form. Green / grey button: option on / off. "
+            "Every change is saved right away. Only you can see the panel, which closes after 14 min "
+            "without a click. Setting commands also open the matching page.",
         )
         add(
             "Qui peut faire quoi", "Who can do what",
@@ -397,24 +400,20 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         add(
             "Messages", "Messages",
             "• `@Nom du rôle` devient une vraie mention.\n"
-            "• Dans une commande, `\\n` fait un retour à la ligne.\n"
-            "• Dans les formulaires de rappels SQ et War, chaque message commence par une ligne avec "
-            "l'heure seule :\n```\n09:00\nOubliez pas de voter\n@Membres\n\n13:00\n…\n```",
+            "• Dans une commande, `\\n` fait un retour à la ligne.",
             "• `@Role name` becomes a real mention.\n"
-            "• In a command, `\\n` makes a line break.\n"
-            "• In the SQ and War reminder forms, each message starts with a line holding only the time:\n"
-            "```\n09:00\nDon't forget to vote\n@Members\n\n13:00\n…\n```",
+            "• In a command, `\\n` makes a line break.",
         )
         add(
             "Tout désactiver", "Turning things off",
             "SQ, wars ou line-up : la commande `salon` (ou `lineup-salon`) sans salon, ou le bouton rouge du panneau.\n"
             "Lobbies : `/toadette sq delais lobby:0`. Vidage du salon SQ : `/toadette sq heure-nettoyage off`. Joueurs manquants : "
             "`/toadette war manquants heure:off`. Nettoyage : `/toadette nettoyage heure off`. "
-            "Bouton Copier, Can sub, Dropped : boutons verts / gris du panneau.",
+            "Bouton Copier, Can sub, Dropped : boutons verts / gris de la page Sondages du panneau.",
             "SQ, wars or line-up: the `salon` (or `lineup-salon`) command with no channel, or the panel's red button.\n"
             "Lobbies: `/toadette sq delais lobby:0`. SQ channel emptying: `/toadette sq heure-nettoyage off`. Missing players: "
             "`/toadette war manquants heure:off`. Cleanup: `/toadette nettoyage heure off`. "
-            "Copy button, Can sub, Dropped: the panel's green / grey buttons.",
+            "Copy button, Can sub, Dropped: the green / grey buttons on the panel's Polls page.",
         )
 
     else:  # Accueil

@@ -33,7 +33,7 @@ Toutes répondent en privé (seul celui qui tape la commande voit la réponse), 
 | Commande | Rôle |
 | --- | --- |
 | `/toadette help [sujet]` | Aide détaillée pour tout le monde, une page par partie choisie dans un menu : Accueil, SQ, War, Rappels, Nettoyage, Réglages et astuces. La line-up s'ouvre depuis la page War (bouton 📋 Line-up). `sujet` ouvre directement une page |
-| `/toadette config` | Panneau : menu de section (Général, SQ, War, Rappels, Nettoyage), choix des salons, boutons qui ouvrent des formulaires. La line-up se règle depuis War (bouton 📋 Line-up) |
+| `/toadette config` | Panneau : un accueil avec l'état de chaque section (Général, SQ, War, Rappels, Nettoyage), une page par section et une sous-page par thème. La line-up est dans War. Il se ferme après 14 min sans clic |
 | `/toadette general fuseau` | Fuseau horaire du serveur (autocomplétion). Toutes les heures du serveur sont dans ce fuseau |
 | `/toadette general statut [salon] [allumage] [arret]` | Salon où le bot écrit quand il s'allume et quand il s'éteint (sans salon : aucun message), et les textes |
 | `/toadette general mises-a-jour [salon] [langue]` | Salon et langue des annonces de mise à jour (sans salon : aucune annonce) |
@@ -44,9 +44,9 @@ Toutes répondent en privé (seul celui qui tape la commande voit la réponse), 
 | `/toadette nettoyage ajouter` `retirer` `heure` | Salons vidés chaque jour |
 
 - Heures : `20`, `20h30`, `23:35`. Durées : `24h`, `1h30`, `90m`. `off` comme heure désactive.
-- Dans un message : `@Rôle` devient une vraie mention, `\n` un retour à la ligne (commandes). Dans le panneau, le formulaire accepte plusieurs lignes : chaque message commence par une ligne avec l'heure seule.
+- Dans un message : `@Rôle` devient une vraie mention, `\n` un retour à la ligne (commandes).
 - `/toadette sq salon`, `/toadette war salon`, `/toadette war lineup-salon`, `/toadette general statut` ou `/toadette general mises-a-jour` sans salon désactive la fonction.
-- Désactivable aussi : le vidage du salon SQ (`/toadette sq heure-nettoyage off`), les catégories ❕ Can sub et ✖️ Dropped (`/toadette war categories`, `/toadette sq categories`), le bouton Copier (`bouton-copier`, aussi dans les deux), les lobbies (`/toadette sq delais lobby:0`), le message des joueurs manquants (`/toadette war manquants heure:off`), le nettoyage (`/toadette nettoyage heure off`). Dans `/toadette config`, ce sont les boutons verts/gris de la dernière ligne.
+- Désactivable aussi : le vidage du salon SQ (`/toadette sq heure-nettoyage off`), les catégories ❕ Can sub et ✖️ Dropped (`/toadette war categories`, `/toadette sq categories`), le bouton Copier (`bouton-copier`, aussi dans les deux), les lobbies (`/toadette sq delais lobby:0`), le message des joueurs manquants (`/toadette war manquants heure:off`), le nettoyage (`/toadette nettoyage heure off`). Dans `/toadette config`, les options sont des boutons verts (activé) ou gris (désactivé), et le bouton rouge en bas d'une section la désactive.
 
 ## SQ
 
@@ -190,7 +190,8 @@ Quand le bot est ajouté sur un serveur :
 | [bot/status.py](bot/status.py) | Messages d'allumage et d'arrêt, signe de vie, alertes de plantage |
 | [bot/updates.py](bot/updates.py) | Détection des mises à jour et annonce |
 | [bot/changelog.py](bot/changelog.py) | Journal des nouveautés annoncées |
-| [bot/panel.py](bot/panel.py) | Panneau `/toadette config` : menus et formulaires |
+| [bot/panel.py](bot/panel.py) | Panneau `/toadette config` : pages et navigation (composants « V2 » de Discord). Les commandes de réglage répondent aussi avec la page concernée |
+| [bot/forms.py](bot/forms.py) | Formulaires du panneau : champs, vérification, modification des réglages |
 | [bot/client.py](bot/client.py) | Client Discord et arbre des commandes partagés, accès aux salons |
 | [bot/state.py](bot/state.py) | Relecture de l'état sur Discord (planning, sondages, lobbies) |
 | [bot/polls.py](bot/polls.py) | Sondages à boutons, communs aux wars et aux SQ : votes, drops (popup et message au staff), bouton Copier |

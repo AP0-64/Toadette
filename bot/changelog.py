@@ -9,6 +9,17 @@ modification du code est quand même annoncée, avec un message générique.
 # (identifiant, nouveautés FR, nouveautés EN) : la plus récente en premier
 CHANGELOG: list[tuple[str, list[str], list[str]]] = [
     (
+        "2026-12-14-panneau",
+        [
+            "**Nouveau panneau de réglages** : `/toadette config` s'ouvre sur un accueil qui montre l'état de "
+            "chaque section, avec une page par thème et un bouton par réglage.",
+        ],
+        [
+            "**New settings panel**: `/toadette config` opens on a home page showing the state of each "
+            "section, with one page per theme and one button per setting.",
+        ],
+    ),
+    (
         "2026-12-14",
         [
             "**SQ comme les wars** : chaque jour, le salon SQ est vidé (23:30 par défaut) puis les sondages "
