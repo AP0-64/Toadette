@@ -6,7 +6,6 @@ un rappel mensuel du 31 tombe le dernier jour des mois plus courts, puis revient
 import calendar
 import datetime
 import re
-import time
 from zoneinfo import ZoneInfo
 
 from .settings import CustomReminder, GuildSettings, save_settings

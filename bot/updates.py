@@ -19,7 +19,7 @@ from pathlib import Path
 import discord
 
 from .changelog import CHANGELOG
-from .client import resolve_channel
+from .client import text_channel
 from .config import status_messages_enabled
 from .settings import GuildSettings, all_settings, save_settings
 from .text import tr
@@ -73,10 +73,10 @@ async def announce_to(settings: GuildSettings) -> None:
     """Annonce la mise à jour au serveur s'il a un salon et qu'il ne l'a pas encore reçue."""
     updates = settings.updates
     fingerprint = code_fingerprint()
-    if not status_messages_enabled() or updates.channel_id is None or updates.seen == fingerprint:
+    if not status_messages_enabled() or updates.seen == fingerprint:
         return
-    channel = await resolve_channel(updates.channel_id)
-    if not isinstance(channel, discord.TextChannel):
+    channel = await text_channel(updates.channel_id)
+    if channel is None:
         return
     try:
         await channel.send(

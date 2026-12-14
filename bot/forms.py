@@ -344,10 +344,10 @@ class DailyReminderModal(PanelModal):
     def apply(self) -> None:
         hhmm, text = self.time_of(self.time), self.text_of(self.text)
         reminders = self.panel.daily_reminders()
-        new = Reminder(hhmm, text)
         kept = [r for r in reminders if r is not self.reminder]
         if len(kept) >= MAX_REMINDERS:
             raise FormError(self.t(f"{MAX_REMINDERS} rappels au maximum.", f"{MAX_REMINDERS} reminders at most."))
+        new = Reminder(hhmm, text)
         reminders[:] = sorted([*kept, new], key=lambda r: r.time)
         if self.reminder is not None:
             self.panel.reminder = new

@@ -1,15 +1,5 @@
 {
     "venvPath": ".",
     "venv": ".venv",
-    "include": [
-        "."
-    ],
-    "executionEnvironments": [
-        {
-            "root": ".",
-            "extraPaths": [
-                "/home/ap0_64/Bureau/botDiscord/.venv/lib/python3.12/site-packages"
-            ]
-        }
-    ]
+    "include": ["main.py", "bot"]
 }

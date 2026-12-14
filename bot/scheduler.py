@@ -5,10 +5,11 @@ import traceback
 import discord
 from discord.ext import tasks
 
+from .client import text_channel
 from .lineup import check_lineups, forget_old_checks
 from .reminders import send_due_reminders
 from .settings import GuildSettings, all_settings
-from .sq import clean_sq, post_sq_polls, process_channel, sq_channel, todays_events
+from .sq import clean_sq, post_sq_polls, process_channel, todays_events
 from .state import channel_lock
 from .text import send_text
 from .timeutil import is_due, zone
@@ -21,7 +22,7 @@ from .war import post_war_polls, purge_channels, send_missing
 async def check_channels() -> None:
     """Chaque minute, dans chaque salon SQ : planning relu, lobbies ouverts et supprimés."""
     for settings in all_settings():
-        channel = await sq_channel(settings)
+        channel = await text_channel(settings.sq.channel_id)
         if channel is None:
             continue
         async with channel_lock(channel.id):

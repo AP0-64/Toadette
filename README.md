@@ -21,7 +21,7 @@ Lancer le bot :
 python3 main.py
 ```
 
-Les réglages des serveurs sont gardés dans `data/toadette.db` (SQLite, créé au premier lancement). Avec Docker, `data/` est monté comme volume dans [compose.yaml](compose.yaml) : il survit aux mises à jour. Au tout premier lancement (base vide), les 2 serveurs d'origine sont pré-remplis avec leurs réglages d'avant ([bot/settings.py](bot/settings.py), `initial_settings`). Leur line-up (salon et vocaux, `initial_lineup`) est aussi remplie si la base existait déjà avant cette fonction.
+Les réglages des serveurs sont gardés dans `data/toadette.db` (SQLite, créé au premier lancement). Avec Docker, `data/` est monté comme volume dans [compose.yaml](compose.yaml) : il survit aux mises à jour.
 
 La base garde aussi les votes des sondages (table `war_votes`, pour les wars et les SQ, voir [Wars](#wars)) et le dernier planning SQ (table `sq_planning`, voir [SQ](#sq)). `data/` contient aussi `heartbeat`, le signe de vie qui sert à repérer un arrêt brutal (voir [Allumage et arrêt](#allumage-et-arrêt)).
 
@@ -68,12 +68,12 @@ Toutes répondent en privé (seul celui qui tape la commande voit la réponse), 
 
 La langue réglée (`/toadette sq langue` : français, anglais ou les deux) est celle des lobbies et du bouton Copier.
 
-Le bot relit le salon chaque minute (dernier planning, sondages `… (ID: #12)`, lobbies retrouvés par leur nom). Au démarrage, ou quand un réglage SQ change, il poste les sondages du jour qui manquent. Les anciens sondages à réactions reçoivent des boutons en gardant leurs votes.
+Le bot relit le salon chaque minute (dernier planning, sondages `… (ID: #12)`, lobbies retrouvés par leur nom). Au démarrage, ou quand un réglage SQ change, il poste les sondages du jour qui manquent.
 
 ## Wars
 
 - **Heure des sondages** (23h35 par défaut) : un sondage par horaire de war (20h, 21h, 22h, 23h par défaut) pour les 24h qui suivent. Chaque sondage affiche la date et l'heure converties à l'heure de chaque membre.
-  On vote avec les **boutons** sous le sondage : ✅ Can / ❕ Can sub / ❔ Not sure / ❌ Can't. Un seul vote par joueur. On peut changer de vote, mais pas le retirer : recliquer sur son vote ne fait rien. Les votes sont gardés dans la base (table `war_votes`, effacés au nettoyage du salon ou au bout de 7 jours, comme ceux des SQ), puisque Discord ne garde pas les clics sur les boutons. Les anciens sondages votés par réactions restent lus depuis leurs réactions ; y retirer sa réaction ne retire pas le vote.
+  On vote avec les **boutons** sous le sondage : ✅ Can / ❕ Can sub / ❔ Not sure / ❌ Can't. Un seul vote par joueur. On peut changer de vote, mais pas le retirer : recliquer sur son vote ne fait rien. Les votes sont gardés dans la base (table `war_votes`, effacés au nettoyage du salon ou au bout de 7 jours, comme ceux des SQ), puisque Discord ne garde pas les clics sur les boutons.
 - **Drop** : un joueur ✅ ou ❕ qui clique ❌ **peu avant** la war (2h par défaut, `/toadette war dropped`) passe en **✖️ Dropped**. Un Dropped qui revote ✅, ❕ ou ❔ en sort ; recliquer ❌ ne change rien.
   Si le staff a choisi un **salon des drops** (`/toadette war dropped-salon`, ou `/toadette config` → War → ✖️ Drops), une popup demande d'abord la raison, dans la langue du Discord du joueur. La raison est obligatoire (vide ou espaces : refusée) et le drop n'est fait qu'une fois la popup validée : la fermer ne change rien. Le salon des drops reçoit alors qui drop, la war, l'heure du drop (et combien de temps avant la war), la raison et un lien vers le sondage, sans pinger personne. Si le joueur change ensuite d'avis, ce salon reçoit aussi « ✖️ Dropped → ✅ Can » (ou ❕ / ❔) avec l'heure, en vert pour ✅, blanc pour ❕ et noir pour ❔ : seul ce premier changement après le drop est signalé. Sans salon des drops, le drop est fait directement, sans raison ni message au staff.
 - **Catégories** (`/toadette war categories`) : ❕ Can sub et ✖️ Dropped s'activent ou se désactivent, séparément des SQ. Les joueurs déjà dans une catégorie désactivée y restent affichés.
@@ -134,7 +134,7 @@ Selon la façon dont le bot s'arrête :
 | Erreur Python qui arrête le bot | Tout de suite, si Discord répond encore | Tout de suite, avec l'erreur |
 | `kill -9`, coupure de courant, NAS planté (ou erreur dont l'alerte n'a pas pu partir) | Au redémarrage, juste avant le message d'allumage | Au redémarrage, avec l'heure du dernier signe de vie |
 
-L'alerte est envoyée dans `ALERT_CHANNEL_ID` ([bot/config.py](bot/config.py)) et pinge le propriétaire du bot (portail développeur). Pour reconnaître un arrêt brutal, le bot écrit chaque minute l'heure dans `data/heartbeat` et efface ce fichier quand il s'arrête proprement : s'il le retrouve en démarrant, c'est qu'il a été coupé. Pendant l'arrêt, un deuxième Ctrl+C coupe tout de suite.
+L'alerte est envoyée dans `OWNER_CHANNEL_ID` ([bot/config.py](bot/config.py)) et pinge le propriétaire du bot (portail développeur). Pour reconnaître un arrêt brutal, le bot écrit chaque minute l'heure dans `data/heartbeat` et efface ce fichier quand il s'arrête proprement : s'il le retrouve en démarrant, c'est qu'il a été coupé. Pendant l'arrêt, un deuxième Ctrl+C coupe tout de suite.
 
 ## Annonces de mise à jour
 
@@ -156,7 +156,7 @@ Détails : /toadette help
 Quand le bot est ajouté sur un serveur :
 
 - la personne qui l'a ajouté reçoit en privé un message de présentation (français et anglais) qui l'invite à taper `/toadette config` ;
-- le salon `JOIN_LOG_CHANNEL_ID` ([bot/config.py](bot/config.py)) reçoit « X a ajouté Toadette sur le serveur Y ».
+- le salon `OWNER_CHANNEL_ID` ([bot/config.py](bot/config.py)) reçoit « X a ajouté Toadette sur le serveur Y ».
 
 ## Permissions Discord
 
@@ -167,11 +167,11 @@ Quand le bot est ajouté sur un serveur :
 | Permission | Pourquoi |
 | --- | --- |
 | Voir les logs du serveur | Savoir qui a ajouté le bot, pour lui écrire en privé |
-| Voir les salons | Voir les messages et les réactions des anciens sondages, et qui est dans les vocaux de la line-up (le bot doit voir ces vocaux) |
+| Voir les salons | Voir les messages, et qui est dans les vocaux de la line-up (le bot doit voir ces vocaux) |
 | Envoyer des messages | Poster les sondages, les rappels, les appels des remplaçants, les messages d'allumage et d'arrêt et les annonces de mise à jour |
 | Créer des fils privés | Créer le lobby |
 | Envoyer des messages dans les fils | Écrire dans le lobby |
-| Gérer les messages | Vider les salons, retirer les réactions des anciens sondages |
+| Gérer les messages | Vider les salons |
 | Gérer les fils | Supprimer le lobby |
 | Intégrer des liens | Afficher l'embed du sondage |
 | Voir les anciens messages | Relire le planning et les sondages du salon |
@@ -184,7 +184,7 @@ Quand le bot est ajouté sur un serveur :
 | [main.py](main.py) | Point d'entrée (lance `python -m bot` avec le Python du venv) |
 | [bot/\_\_main\_\_.py](bot/__main__.py) | Charge le token, ouvre la base, démarre le client et gère l'arrêt (propre ou sur erreur) |
 | [bot/config.py](bot/config.py) | Constantes communes à tous les serveurs |
-| [bot/settings.py](bot/settings.py) | Base SQLite : réglages de chaque serveur, réglages d'origine, tables des votes et du planning SQ |
+| [bot/settings.py](bot/settings.py) | Base SQLite : réglages de chaque serveur, tables des votes et du planning SQ |
 | [bot/commands.py](bot/commands.py) | Commandes slash, toutes sous `/toadette` |
 | [bot/help.py](bot/help.py) | Pages de `/toadette help` et leur menu |
 | [bot/status.py](bot/status.py) | Messages d'allumage et d'arrêt, signe de vie, alertes de plantage |
@@ -201,9 +201,9 @@ Quand le bot est ajouté sur un serveur :
 | [bot/scheduler.py](bot/scheduler.py) | Boucles de fond : SQ chaque minute, messages programmés de chaque serveur, line-up toutes les 30 s |
 | [bot/war.py](bot/war.py) | Wars : sondages du jour, joueurs manquants, nettoyage des salons |
 | [bot/lineup.py](bot/lineup.py) | Line-up : lecture des lignes LU / SUB, vérification du vocal, ping des subs |
-| [bot/text.py](bot/text.py) | Langues, mentions de rôles, envoi des messages programmés |
+| [bot/text.py](bot/text.py) | Langues, mentions de rôles, envoi des messages réglés par les serveurs |
 | [bot/timeutil.py](bot/timeutil.py) | Heures, durées et fuseaux horaires |
-| [bot/events.py](bot/events.py) | Handlers Discord (démarrage et boutons persistants, ajout sur un serveur, planning, réactions) |
+| [bot/events.py](bot/events.py) | Handlers Discord (démarrage et boutons persistants, ajout sur un serveur, planning) |
 
 ## Conditions et confidentialité
 

@@ -10,8 +10,10 @@ from dataclasses import dataclass
 import discord
 
 from .client import client
-from .config import HISTORY_LIMIT, POLL_LINE_PATTERN
+from .config import HISTORY_LIMIT
 
+# \3 garantit que les deux timestamps (F et R) sont bien identiques
+PLANNING_LINE_PATTERN = re.compile(r"`#(\d+)` \*\*(.*?):\*\* <t:(\d+):F> - <t:\3:R>")
 POLL_TITLE_PATTERN = re.compile(r"^(.*) \(ID: #(\d+)\)$")
 POLL_TIME_PATTERN = re.compile(r"<t:(\d+):F>")
 LOBBY_NAME_PATTERN = re.compile(r" - #(\d+) - Lobby$")
@@ -31,6 +33,9 @@ class Event:
     timestamp: int
 
 
+Polls = dict[str, tuple[discord.Message, Event]]  # par event_id
+
+
 def channel_lock(channel_id: int) -> asyncio.Lock:
     """Verrou propre au salon."""
     return _locks.setdefault(channel_id, asyncio.Lock())
@@ -45,7 +50,7 @@ def planning_events(message: discord.Message, authors: list[str]) -> list[Event]
         return []
     return [
         Event(event_id, format_type, int(timestamp))
-        for event_id, format_type, timestamp in POLL_LINE_PATTERN.findall(message.content)
+        for event_id, format_type, timestamp in PLANNING_LINE_PATTERN.findall(message.content)
     ]
 
 
@@ -67,13 +72,13 @@ def poll_event(message: discord.Message) -> Event | None:
 class ChannelState:
     """Ce que le bot retrouve dans le salon SQ."""
     planning: discord.Message | None  # Le plus récent
-    polls: dict[str, tuple[discord.Message, Event]]  # par event_id
+    polls: Polls
 
 
 async def read_channel(channel: discord.TextChannel, authors: list[str]) -> ChannelState:
     """Retourne le dernier planning et les sondages du salon."""
     planning: discord.Message | None = None
-    polls: dict[str, tuple[discord.Message, Event]] = {}
+    polls: Polls = {}
     async for message in channel.history(limit=HISTORY_LIMIT):
         event = poll_event(message)
         if event:

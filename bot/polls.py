@@ -1,8 +1,7 @@
 """Sondages à boutons, communs aux wars et aux SQ : votes, drops, bouton Copier.
 
 On vote avec les boutons sous le sondage : les votes sont gardés dans la base (table
-war_votes), puisque Discord ne les garde pas. Les anciens sondages votés par
-réactions restent lus depuis leurs réactions.
+war_votes), puisque Discord ne les garde pas.
 
 Chaque type de sondage a ses réglages (PollSettings) : ❕ Can sub, ✖️ Dropped et le
 bouton Copier s'activent séparément pour les wars et pour les SQ.
@@ -12,13 +11,12 @@ staff a choisi un salon des drops, une popup demande d'abord la raison (obligato
 et le drop n'est fait qu'une fois la popup validée ; la raison part dans ce salon.
 """
 import datetime
-import re
 import time
 from dataclasses import dataclass
 
 import discord
 
-from .client import client, resolve_channel
+from .client import client, text_channel
 from .config import (
     AVAILABLE_EMOJIS,
     CAN_EMOJI,
@@ -30,21 +28,18 @@ from .config import (
 )
 from .lobby import sync_lobby
 from .settings import GuildSettings, PollSettings, database, get_settings
-from .state import Event, channel_lock, poll_event
+from .state import POLL_TIME_PATTERN, Event, channel_lock, poll_event
 from .text import tr, ui_language
 from .timeutil import format_duration
 
-WAR_TIME_PATTERN = re.compile(r"<t:(\d+):F>")
 DROPPED_EMOJI, DROPPED_LABEL = DROPPED
-VOTE_EMOJIS = [emoji for emoji, _ in POLL_OPTIONS]
 # Bouton de vote -> catégorie (les custom_id ne changent jamais : boutons persistants)
-VOTE_BUTTONS = {"can": "✅", "sub": "❕", "maybe": "❔", "cant": "❌"}
+VOTE_BUTTONS = {"can": CAN_EMOJI, "sub": SUB_EMOJI, "maybe": "❔", "cant": CANT_EMOJI}
 COPY_ID = "war:copy_names"
-OLD_EMOJIS = {"❓": "❔"}  # Réactions des anciens sondages SQ -> catégorie
 VOTES_KEPT_DAYS = 7  # Votes plus vieux effacés de la base
 # Couleur du message au staff quand un Dropped change son vote.
 # 0x010101 et pas 0x000000 : Discord n'affiche pas de barre pour la couleur 0.
-UNDROP_COLORS = {"✅": 0x2ECC71, "❕": 0xFFFFFF, "❔": 0x010101}
+UNDROP_COLORS = {CAN_EMOJI: 0x2ECC71, SUB_EMOJI: 0xFFFFFF, "❔": 0x010101}
 
 # message_id -> catégorie (emoji, dont ✖️ Dropped) -> {user_id: display_name}
 Votes = dict[str, dict[int, str]]
@@ -67,7 +62,7 @@ def war_timestamp(message: discord.Message) -> int | None:
         return None
     if message.embeds[0].fields or poll_event(message) is not None:
         return None  # Message de drop (il a un champ), ou sondage SQ
-    match = WAR_TIME_PATTERN.search(message.embeds[0].description or "")
+    match = POLL_TIME_PATTERN.search(message.embeds[0].description or "")
     return int(match.group(1)) if match else None
 
 
@@ -97,7 +92,7 @@ def build_description(timestamp: int, options: PollSettings, votes: Votes | None
 
 def empty_votes() -> Votes:
     """Aucun vote, Dropped compris."""
-    return {emoji: {} for emoji in [*VOTE_EMOJIS, DROPPED_EMOJI]}
+    return {emoji: {} for emoji, _ in [*POLL_OPTIONS, DROPPED]}
 
 
 async def send_poll(
@@ -122,26 +117,17 @@ async def empty_channel(channel: discord.TextChannel) -> None:
 
 # --- Votes : lecture et enregistrement ----------------------------------------
 
-def dropped_names(message: discord.Message) -> set[str]:
-    """Noms affichés dans la catégorie Dropped de l'embed."""
-    description = message.embeds[0].description or ""
-    for part in description.split("\n\n"):
-        if part.startswith(DROPPED_EMOJI) and "\n" in part:
-            return set(part.split("\n", 1)[1].split(", "))
-    return set()
-
-
-def load_votes(message_id: int) -> Votes | None:
-    """Votes enregistrés dans la base (None si aucun)."""
-    rows = database().execute(
-        "SELECT user_id, emoji, name FROM war_votes WHERE message_id = ?", (message_id,)
-    ).fetchall()
-    if not rows:
-        return None
-    votes = empty_votes()
-    for user_id, emoji, name in rows:
-        votes.setdefault(emoji, {})[user_id] = name
-    return votes
+def get_votes(message_id: int) -> Votes:
+    """Votes du sondage : en mémoire, sinon relus dans la base."""
+    if message_id not in _votes:
+        votes = empty_votes()
+        rows = database().execute(
+            "SELECT user_id, emoji, name FROM war_votes WHERE message_id = ?", (message_id,)
+        )
+        for user_id, emoji, name in rows:
+            votes[emoji][user_id] = name
+        _votes[message_id] = votes
+    return _votes[message_id]
 
 
 def save_votes(message_id: int, votes: Votes) -> None:
@@ -168,79 +154,36 @@ def forget_votes(message_ids: list[int]) -> None:
     db.commit()
 
 
-async def hydrate_votes(message: discord.Message) -> Votes:
-    """Votes du sondage : en mémoire, sinon dans la base, sinon relus depuis les réactions.
-
-    Les réactions ne servent qu'aux anciens sondages. Dropped n'y est pas une
-    réaction : ce sont des ❌ déjà affichés en Dropped.
-    """
-    if message.id in _votes:
-        return _votes[message.id]
-    votes = load_votes(message.id)
-    if votes is None:
-        votes = empty_votes()
-        for reaction in message.reactions:
-            emoji = OLD_EMOJIS.get(str(reaction.emoji), str(reaction.emoji))
-            if emoji in VOTE_EMOJIS:
-                async for user in reaction.users():
-                    if client.user and user.id != client.user.id:
-                        votes[emoji][user.id] = user.display_name
-        dropped = dropped_names(message)
-        for user_id, name in list(votes[CANT_EMOJI].items()):
-            if name in dropped:
-                votes[DROPPED_EMOJI][user_id] = votes[CANT_EMOJI].pop(user_id)
-    _votes[message.id] = votes
-    return votes
-
-
-def _look(custom_id: str | None, label: str | None, style: discord.ButtonStyle) -> tuple:
-    return (custom_id, label or None, int(style.value))
+def poll_embed(message: discord.Message, poll: Poll, votes: Votes) -> discord.Embed:
+    """Embed du sondage avec ces votes (titre et couleur inchangés)."""
+    return discord.Embed(
+        title=message.embeds[0].title,
+        description=build_description(poll.timestamp, poll.options, votes),
+        color=message.embeds[0].color,
+    )
 
 
 def buttons_outdated(message: discord.Message, options: PollSettings) -> bool:
-    """Les boutons du sondage ne correspondent plus (réglages, apparence, ancien sondage) ?"""
+    """Les boutons du sondage ne correspondent plus aux réglages (ou à l'apparence actuelle) ?"""
     current = [
-        _look(child.custom_id, getattr(child, "label", None), child.style)
-        for row in message.components
-        for child in getattr(row, "children", [])
-        if getattr(child, "custom_id", None) and getattr(child, "style", None) is not None
+        (button.custom_id, button.label or None, button.style)
+        for row in message.components if isinstance(row, discord.ActionRow)
+        for button in row.children if isinstance(button, discord.Button)
     ]
     expected = [
-        _look(item.custom_id, item.label, item.style)
-        for item in poll_view(options).children
-        if isinstance(item, discord.ui.Button)
+        (button.custom_id, button.label or None, button.style)
+        for button in poll_view(options).children if isinstance(button, discord.ui.Button)
     ]
     return current != expected
 
 
-async def render_poll(message: discord.Message, poll: Poll, votes: Votes) -> None:
-    """Enregistre les votes et met à jour le sondage (embed, boutons) s'il a changé."""
-    save_votes(message.id, votes)
-    embed = message.embeds[0]
-    description = build_description(poll.timestamp, poll.options, votes)
-    if description != embed.description or buttons_outdated(message, poll.options):
-        await message.edit(
-            embed=discord.Embed(title=embed.title, description=description, color=embed.color),
-            view=poll_view(poll.options),
-        )
-    await drop_old_reactions(message)
-
-
 async def refresh_buttons(message: discord.Message, settings: GuildSettings) -> None:
-    """Remet à jour les boutons d'un sondage déjà posté (réglages changés, ancien sondage à réactions)."""
+    """Remet à jour les boutons d'un sondage déjà posté, si les réglages ont changé."""
     poll = read_poll(message, settings)
     if poll is not None and buttons_outdated(message, poll.options):
-        await render_poll(message, poll, await hydrate_votes(message))
-
-
-async def drop_old_reactions(message: discord.Message) -> None:
-    """Ancien sondage passé aux boutons : retire ses réactions (votes déjà enregistrés avant)."""
-    if not message.reactions:
-        return
-    try:
-        await message.clear_reactions()
-    except discord.HTTPException as e:
-        print(f"Impossible de retirer les anciennes réactions du sondage {message.id} : {e}")
+        await message.edit(
+            embed=poll_embed(message, poll, get_votes(message.id)), view=poll_view(poll.options)
+        )
 
 
 def is_late(poll: Poll) -> bool:
@@ -285,21 +228,11 @@ class PollView(discord.ui.View):
             self.add_item(CopyButton(tr(language, "Copier", "Copy")))
 
 
-# Couleur de chaque bouton de vote. Discord n'a que bleu, gris, vert et rouge (pas de blanc) :
-# ❕ (blanc) ressort sur le bleu, ❌ (rouge) sur le gris.
-VOTE_STYLES = {
-    "✅": discord.ButtonStyle.secondary,
-    "❕": discord.ButtonStyle.secondary,
-    "❔": discord.ButtonStyle.secondary,
-    "❌": discord.ButtonStyle.secondary,
-}
-
-
 class VoteButton(discord.ui.Button):
     """Un bouton de vote : l'emoji seul, pour des boutons étroits (les noms sont dans le sondage)."""
 
     def __init__(self, key: str, emoji: str) -> None:
-        super().__init__(emoji=emoji, style=VOTE_STYLES[emoji], custom_id=f"war:vote:{key}", row=0)
+        super().__init__(emoji=emoji, custom_id=f"war:vote:{key}", row=0)
         self.vote = emoji
 
     async def callback(self, interaction: discord.Interaction) -> None:
@@ -311,7 +244,7 @@ class CopyButton(discord.ui.Button):
 
     def __init__(self, label: str) -> None:
         # Sur la même ligne que les votes : une seule rangée, à peu près de la largeur du sondage
-        super().__init__(label=label, style=discord.ButtonStyle.secondary, custom_id=COPY_ID, row=0)
+        super().__init__(label=label, custom_id=COPY_ID, row=0)
 
     async def callback(self, interaction: discord.Interaction) -> None:
         await send_names(interaction)
@@ -328,7 +261,7 @@ async def on_vote_button(interaction: discord.Interaction, emoji: str) -> None:
     options, user = poll.options, interaction.user
 
     async with channel_lock(channel.id):
-        votes = await hydrate_votes(message)
+        votes = get_votes(message.id)
         previous = current_vote(votes, user.id)
         late = is_late(poll)
         if (
@@ -353,14 +286,8 @@ async def on_vote_button(interaction: discord.Interaction, emoji: str) -> None:
         apply_vote(votes, user.id, user.display_name, emoji, late)
         save_votes(message.id, votes)
         await interaction.response.edit_message(
-            embed=discord.Embed(
-                title=message.embeds[0].title,
-                description=build_description(poll.timestamp, options, votes),
-                color=message.embeds[0].color,
-            ),
-            view=poll_view(options),
+            embed=poll_embed(message, poll, votes), view=poll_view(options)
         )
-        await drop_old_reactions(message)
     await after_vote(poll, message, user.id, user.display_name, previous, emoji)
 
 
@@ -424,7 +351,7 @@ async def confirm_drop(
         poll = read_poll(message, get_settings(interaction.guild_id))
         if poll is None:
             return
-        votes = await hydrate_votes(message)
+        votes = get_votes(message.id)
         previous = current_vote(votes, user.id)
         if previous not in AVAILABLE_EMOJIS:
             # Vote changé entre-temps (autre clic) : rien à dropper
@@ -435,14 +362,33 @@ async def confirm_drop(
             )
             return
         apply_vote(votes, user.id, user.display_name, CANT_EMOJI, late=True)
-        await render_poll(message, poll, votes)
+        save_votes(message.id, votes)
+        await message.edit(embed=poll_embed(message, poll, votes), view=poll_view(poll.options))
     await interaction.response.send_message(
         tr(language, "✖️ Drop confirmé. Le staff a reçu ta raison.",
            "✖️ Drop confirmed. The staff received your reason."),
         ephemeral=True,
     )
-    await send_drop_log(poll, user, message, reason)
+    await send_drop_log(poll, user.id, user.display_name, message, reason)
     await after_vote(poll, message, user.id, user.display_name, previous, DROPPED_EMOJI)
+
+
+async def send_staff_log(
+    poll: Poll, message: discord.Message, title: str, color: int, *lines: str
+) -> None:
+    """Message au staff dans le salon des drops, s'il est réglé (sans pinger personne).
+
+    Des icônes plutôt que des mots : lisible quelle que soit la langue du serveur.
+    """
+    channel = await text_channel(poll.options.drop_channel_id)
+    if channel is None:
+        return
+    embed = discord.Embed(title=title, description="\n".join(lines)[:4096], color=color)
+    embed.add_field(name=tr(poll.options.language, "Sondage", "Poll"), value=message.jump_url)
+    try:
+        await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+    except discord.HTTPException as e:
+        print(f"Impossible de prévenir le staff ({channel.id}) : {e}")
 
 
 def when_line(poll: Poll) -> str:
@@ -450,82 +396,38 @@ def when_line(poll: Poll) -> str:
     return f"{'⚔️ War' if poll.event is None else '🎮 SQ'} : <t:{poll.timestamp}:F>"
 
 
-async def send_drop_log(
-    poll: Poll, user: discord.abc.User, message: discord.Message, reason: str
-) -> None:
-    """Prévient le staff : qui, quelle war ou SQ, quand, et pourquoi (sans pinger personne)."""
-    channel_id = poll.options.drop_channel_id
-    if channel_id is None:
-        return
-    channel = await resolve_channel(channel_id)
-    if not isinstance(channel, discord.TextChannel):
-        return
+def now_line(poll: Poll) -> str:
+    """Heure actuelle, et temps restant avant l'event : « 21:04:12 (-56min) »."""
     now = int(time.time())
-    before = max(0, (poll.timestamp - now) // 60)
-    title = message.embeds[0].title
-    # Icônes plutôt que des mots : lisible quelle que soit la langue du serveur
-    embed = discord.Embed(
-        title=f"✖️ Drop — {title}",
-        description=(
-            f"👤 {user.mention} ({user.display_name})\n"
-            f"{when_line(poll)}\n"
-            f"🕒 Drop : <t:{now}:T> (-{format_duration(before)})\n"
-            f"💬 {reason}"
-        )[:4096],
-        color=WAR_COLOR,
-    )
-    embed.add_field(name=tr(poll.options.language, "Sondage", "Poll"), value=message.jump_url)
-    try:
-        await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
-    except discord.HTTPException as e:
-        print(f"Impossible d'envoyer le drop au staff ({channel_id}) : {e}")
+    return f"<t:{now}:T> (-{format_duration(max(0, (poll.timestamp - now) // 60))})"
 
 
-async def send_undrop_log(
-    poll: Poll, user_id: int, name: str, message: discord.Message, new_vote: str
-) -> None:
-    """Prévient le staff qu'un joueur Dropped a changé son vote (sans pinger personne)."""
-    channel_id = poll.options.drop_channel_id
-    if channel_id is None:
-        return
-    channel = await resolve_channel(channel_id)
-    if not isinstance(channel, discord.TextChannel):
-        return
-    now = int(time.time())
-    before = max(0, (poll.timestamp - now) // 60)
-    title = message.embeds[0].title
-    labels = dict([*POLL_OPTIONS, DROPPED])
-    after = f"{new_vote} {labels[new_vote]}"
-    # Mêmes icônes que le message de drop : lisible quelle que soit la langue du serveur
-    embed = discord.Embed(
-        title=f"↩️ {title}",
-        description=(
-            f"👤 <@{user_id}> ({name})\n"
-            f"🔄 {DROPPED_EMOJI} {DROPPED_LABEL} → **{after}**\n"
-            f"{when_line(poll)}\n"
-            f"🕒 <t:{now}:T> (-{format_duration(before)})"
-        ),
-        color=UNDROP_COLORS[new_vote],
+async def send_drop_log(poll: Poll, user_id: int, name: str, message: discord.Message, reason: str) -> None:
+    """Prévient le staff d'un drop : qui, quelle war ou SQ, quand, et pourquoi."""
+    await send_staff_log(
+        poll, message, f"✖️ Drop — {message.embeds[0].title}", WAR_COLOR,
+        f"👤 <@{user_id}> ({name})", when_line(poll), f"🕒 Drop : {now_line(poll)}", f"💬 {reason}",
     )
-    embed.add_field(name=tr(poll.options.language, "Sondage", "Poll"), value=message.jump_url)
-    try:
-        await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
-    except discord.HTTPException as e:
-        print(f"Impossible d'envoyer le changement de vote au staff ({channel_id}) : {e}")
+
+
+async def send_undrop_log(poll: Poll, user_id: int, name: str, message: discord.Message, vote: str) -> None:
+    """Prévient le staff qu'un joueur Dropped a changé son vote."""
+    label = dict(POLL_OPTIONS)[vote]
+    await send_staff_log(
+        poll, message, f"↩️ {message.embeds[0].title}", UNDROP_COLORS[vote],
+        f"👤 <@{user_id}> ({name})", f"🔄 {DROPPED_EMOJI} {DROPPED_LABEL} → **{vote} {label}**",
+        when_line(poll), f"🕒 {now_line(poll)}",
+    )
 
 
 # --- Bouton Copier -----------------------------------------------------------
 
 async def send_names(interaction: discord.Interaction) -> None:
     """Un message avec tous les votants, puis un par catégorie : chacun se copie d'un coup."""
-    channel = interaction.channel
-    if (
-        interaction.message is None
-        or interaction.guild_id is None
-        or not isinstance(channel, discord.TextChannel)
-    ):
+    message = interaction.message
+    if message is None or interaction.guild_id is None:
         return
-    poll = read_poll(interaction.message, get_settings(interaction.guild_id))
+    poll = read_poll(message, get_settings(interaction.guild_id))
     if poll is None:
         return
     language = poll.options.language
@@ -536,32 +438,21 @@ async def send_names(interaction: discord.Interaction) -> None:
             ephemeral=True,
         )
         return
-    await interaction.response.defer(ephemeral=True, thinking=True)
 
-    async with channel_lock(channel.id):
-        try:
-            message = await channel.fetch_message(interaction.message.id)
-        except discord.HTTPException:
-            await interaction.followup.send(
-                tr(language, "Sondage introuvable.", "Poll not found."), ephemeral=True
-            )
-            return
-        votes = await hydrate_votes(message)
-        await render_poll(message, poll, votes)
-
+    votes = get_votes(message.id)
     categories = [
         (f"{emoji} {label}", list(votes[emoji].values()))
         for emoji, label in [*POLL_OPTIONS, DROPPED]
         if votes[emoji]
     ]
     if not categories:
-        await interaction.followup.send(
-            tr(language, "Personne n'a encore répondu.", "Nobody has answered yet."),
-            ephemeral=True,
+        await interaction.response.send_message(
+            tr(language, "Personne n'a encore répondu.", "Nobody has answered yet."), ephemeral=True
         )
         return
 
     # Le texte copiable est dans le contenu, le titre de la catégorie dans l'embed
+    await interaction.response.defer(ephemeral=True, thinking=True)
     everyone = [name for _, names in categories for name in names]
     for title, names in [(tr(language, "Tous", "All"), everyone), *categories]:
         await interaction.followup.send(

@@ -1,7 +1,7 @@
-"""Langues, mentions de rôles et envoi des messages programmés."""
+"""Langues, mentions de rôles et envoi des messages réglés par les serveurs."""
 import discord
 
-from .client import resolve_channel
+from .client import text_channel
 
 
 def tr(language: str, french: str, english: str, sep: str = " / ") -> str:
@@ -37,18 +37,20 @@ def mentions_to_names(guild: discord.Guild, text: str) -> str:
     return text
 
 
-async def send_text(channel_id: int, text: str) -> None:
-    """Envoie un message programmé : les mentions (rôles, @everyone) notifient."""
-    channel = await resolve_channel(channel_id)
-    if not isinstance(channel, discord.TextChannel):
-        return
+async def send_text(channel_id: int, text: str) -> bool:
+    """Envoie un message réglé par le serveur : les mentions (rôles, @everyone) notifient. True si envoyé."""
+    channel = await text_channel(channel_id)
+    if channel is None:
+        return False
     content = resolve_mentions(channel.guild, text).strip()
     if not content:
-        return
+        return False
     try:
         await channel.send(
             content[:2000],
             allowed_mentions=discord.AllowedMentions(everyone=True, roles=True, users=True),
         )
+        return True
     except discord.HTTPException as e:
-        print(f"Impossible d'envoyer le message programmé ({channel_id}) : {e}")
+        print(f"Impossible d'envoyer le message ({channel_id}) : {e}")
+        return False

@@ -17,6 +17,7 @@ from discord import ButtonStyle, ui
 
 from . import forms
 from .client import client
+from .config import TOADETTE_COLOR
 from .forms import TEXT_CHANNELS
 from .reminders import MAX_REMINDERS, repeat_text
 from .settings import (
@@ -29,12 +30,12 @@ from .settings import (
     save_settings,
 )
 from .sq import load_planning, post_sq_polls
+from .state import Event
 from .text import tr
 from .timeutil import format_duration, zone
 from .updates import announce_to
-from .war import post_war_polls, refresh_copy_buttons
+from .war import post_war_polls
 
-PANEL_COLOR = 0xF47FFF
 PER_PAGE = 5  # Rappels affichés par page
 # Discord n'accepte plus de réponse 15 min après un clic : le panneau se ferme juste avant
 TIMEOUT = 14 * 60
@@ -167,11 +168,11 @@ class ConfigPanel(ui.LayoutView):
 
     def poll_options(self) -> PollSettings:
         """Réglages des sondages de la section ouverte."""
-        return self.settings.war if self.section == "war" else self.settings.sq
+        return self.settings.polls(self.section)
 
     def daily_reminders(self) -> list[Reminder]:
         """Rappels quotidiens de la section ouverte."""
-        return self.settings.war.reminders if self.section == "war" else self.settings.sq.pings
+        return self.settings.daily_reminders(self.section)
 
     # --- Navigation et enregistrement
 
@@ -251,7 +252,9 @@ class ConfigPanel(ui.LayoutView):
         """Ligne avec un bouton qui ouvre une autre page."""
         self.row(title or self.name(page), detail, Action(label or self.t("Ouvrir", "Open"), self.go(page)))
 
-    def toggle_row(self, title: str, detail: str, target: Any, attribute: str, off: Any = False, on: Any = True) -> None:
+    def toggle_row(
+        self, title: str, detail: str, target: Any, attribute: str, off: Any = False, on: Any = True
+    ) -> None:
         """Ligne avec un interrupteur : vert si activé, gris sinon."""
         active = getattr(target, attribute) != off
         self.row(title, f"-# {detail}", Action(
@@ -317,7 +320,7 @@ class ConfigPanel(ui.LayoutView):
     def build(self) -> None:
         """(Re)crée la page affichée : contenu, boutons du bas, menu de navigation."""
         self.clear_items()
-        self.box = ui.Container(accent_colour=PANEL_COLOR)
+        self.box = ui.Container(accent_colour=TOADETTE_COLOR)
         if self.notice:
             self.text(self.notice)
             self.line()
@@ -371,7 +374,10 @@ class ConfigPanel(ui.LayoutView):
                 f"{self.channel(s.sq.channel_id)} · sondages à {s.sq.polls_time}",
                 f"{self.channel(s.sq.channel_id)} · polls at {s.sq.polls_time}",
             )),
-            "war": (bool(s.war.channel_id), f"{self.channel(s.war.channel_id)} · {one_line(', '.join(s.war.hours), 60)}"),
+            "war": (
+                bool(s.war.channel_id),
+                f"{self.channel(s.war.channel_id)} · {one_line(', '.join(s.war.hours), 60)}",
+            ),
             "reminders": (bool(count), self.t(
                 f"{count} prévu{'s' if count > 1 else ''} · prochain <t:{s.reminders[0].next_at}:R>",
                 f"{count} scheduled · next <t:{s.reminders[0].next_at}:R>",
@@ -384,9 +390,10 @@ class ConfigPanel(ui.LayoutView):
         for page in SECTIONS:
             active, detail = details[page]
             dot = "" if active is None else "🟢 " if active else "⚪ "
-            if active is False:
-                detail = self.t("Aucun rappel prévu", "No reminder scheduled") if page == "reminders" \
-                    else self.t("Désactivé", "Off")
+            if active is False and page == "reminders":
+                detail = self.t("Aucun rappel prévu", "No reminder scheduled")
+            elif active is False:
+                detail = self.t("Désactivé", "Off")
             self.page_row(page, detail, title=f"{dot}{self.name(page)}", label=self.t("Régler", "Set up"))
 
     def page_general(self) -> None:
@@ -417,7 +424,9 @@ class ConfigPanel(ui.LayoutView):
             bool(status.channel_id),
         )
         self.channel_menu(
-            self.t("Salon", "Channel"), self.t("Où ces messages sont envoyés.", "Where these messages are sent."), status
+            self.t("Salon", "Channel"),
+            self.t("Où ces messages sont envoyés.", "Where these messages are sent."),
+            status,
         )
         self.edit_row(
             "Messages",
@@ -462,8 +471,11 @@ class ConfigPanel(ui.LayoutView):
         if not options.dropped:
             return self.t("Désactivé", "Off")
         window = format_duration(options.drop_window)
-        reason = self.t(f"raisons dans {self.channel(options.drop_channel_id)}", f"reasons in {self.channel(options.drop_channel_id)}") \
-            if options.drop_channel_id else self.t("sans raison demandée", "no reason asked")
+        if options.drop_channel_id:
+            channel = self.channel(options.drop_channel_id)
+            reason = self.t(f"raisons dans {channel}", f"reasons in {channel}")
+        else:
+            reason = self.t("sans raison demandée", "no reason asked")
         return self.t(f"Moins de {window} avant · {reason}", f"Less than {window} before · {reason}")
 
     def page_sq(self) -> list[ui.Button]:
@@ -483,10 +495,10 @@ class ConfigPanel(ui.LayoutView):
         self.page_row("sq_channel", f"{self.channel(sq.channel_id)} · {LANGUAGES[sq.language]}")
         upcoming = len(self.upcoming_sq())
         self.page_row("sq_planning", self.t(f"{upcoming} SQ à venir", f"{upcoming} upcoming SQs"))
-        self.page_row("sq_polls", self.t(
-            f"Postés à {sq.polls_time}, salon vidé à {sq.clean_time}" if sq.clean_time else f"Postés à {sq.polls_time}",
-            f"Posted at {sq.polls_time}, channel emptied at {sq.clean_time}" if sq.clean_time else f"Posted at {sq.polls_time}",
-        ))
+        polls = self.t(f"Postés à {sq.polls_time}", f"Posted at {sq.polls_time}")
+        if sq.clean_time:
+            polls += self.t(f", salon vidé à {sq.clean_time}", f", channel emptied at {sq.clean_time}")
+        self.page_row("sq_polls", polls)
         self.page_row("sq_lobby", self.t(
             f"Ouvert {format_duration(sq.lobby_before)} avant", f"Opened {format_duration(sq.lobby_before)} before",
         ) if sq.lobby_before else self.t("Désactivé", "Off"))
@@ -494,7 +506,7 @@ class ConfigPanel(ui.LayoutView):
         self.page_row("sq_drops", self.drops_summary(sq))
         return [self.off_button(sq, self.t("Désactiver les SQ", "Turn SQs off"))]
 
-    def upcoming_sq(self) -> list:
+    def upcoming_sq(self) -> list[Event]:
         """SQ pas encore commencées du planning retenu."""
         now = datetime.datetime.now().timestamp()
         return sorted((e for e in load_planning(self.settings)[1] if e.timestamp > now), key=lambda e: e.timestamp)
@@ -505,7 +517,8 @@ class ConfigPanel(ui.LayoutView):
         self.intro(self.t("Où se passent les SQ, et dans quelle langue.", "Where SQs happen, and in which language."))
         self.channel_menu(
             self.t("Salon", "Channel"),
-            self.t("Planning, sondages et lobbies. Il est vidé chaque jour.", "Schedule, polls and lobbies. It is emptied every day."),
+            self.t("Planning, sondages et lobbies. Il est vidé chaque jour.",
+                   "Schedule, polls and lobbies. It is emptied every day."),
             sq,
         )
         self.language_menu(self.t("Lobbies et bouton Copier.", "Lobbies and Copy button."), sq)
@@ -528,7 +541,8 @@ class ConfigPanel(ui.LayoutView):
             lines.append(self.t(f"-# … et {len(events) - 8} de plus", f"-# … and {len(events) - 8} more"))
         self.text(
             f"**{self.t('🗓️ SQ à venir', '🗓️ Upcoming SQs')}**\n"
-            + ("\n".join(lines) or self.t("Aucune : attends le prochain planning.", "None: wait for the next schedule."))
+            + ("\n".join(lines)
+               or self.t("Aucune : attends le prochain planning.", "None: wait for the next schedule."))
         )
 
     def poll_toggles(self, options: PollSettings) -> None:
@@ -539,11 +553,13 @@ class ConfigPanel(ui.LayoutView):
             options, "copy_button",
         )
         self.toggle_row(
-            "❕ Can sub", self.t("Les joueurs peuvent se proposer comme remplaçants.", "Players can offer to be substitutes."),
+            "❕ Can sub",
+            self.t("Les joueurs peuvent se proposer comme remplaçants.", "Players can offer to be substitutes."),
             options, "sub",
         )
         self.toggle_row(
-            "✖️ Dropped", self.t("Signale ceux qui annulent au dernier moment.", "Shows who cancels at the last moment."),
+            "✖️ Dropped",
+            self.t("Signale ceux qui annulent au dernier moment.", "Shows who cancels at the last moment."),
             options, "dropped",
         )
 
@@ -569,8 +585,11 @@ class ConfigPanel(ui.LayoutView):
             "Un fil privé avec tous les ✅, créé s'il y en a assez pour une squad (3 en 3v3, 2 en 2v2…).",
             "A private thread with every ✅, created once there are enough for one squad (3 in 3v3, 2 in 2v2…).",
         ), bool(sq.lobby_before))
-        opened = self.t(f"**{format_duration(sq.lobby_before)}** avant", f"**{format_duration(sq.lobby_before)}** before") \
-            if sq.lobby_before else self.t("**jamais**", "**never**")
+        if sq.lobby_before:
+            before = format_duration(sq.lobby_before)
+            opened = self.t(f"**{before}** avant", f"**{before}** before")
+        else:
+            opened = self.t("**jamais**", "**never**")
         url = sq.registration_url
         link = self.t(f"[lien réglé]({url})", f"[link set]({url})") if url.startswith("http") else url
         self.edit_row(
@@ -597,7 +616,9 @@ class ConfigPanel(ui.LayoutView):
             self.intro(summary, True)
             self.page_row("war_channel", f"{self.channel(war.channel_id)} · {LANGUAGES[war.language]}")
             hours = one_line(", ".join(war.hours), 60)
-            self.page_row("war_polls", self.t(f"{hours} · postés à {war.polls_time}", f"{hours} · posted at {war.polls_time}"))
+            self.page_row("war_polls", self.t(
+                f"{hours} · postés à {war.polls_time}", f"{hours} · posted at {war.polls_time}",
+            ))
             self.page_row("war_reminders", self.reminders_summary(war.reminders))
             self.page_row("war_missing", self.t(
                 f"À {war.missing_time}, s'il en manque 1 à {war.max_missing}",
@@ -614,9 +635,13 @@ class ConfigPanel(ui.LayoutView):
     def page_war_channel(self) -> None:
         """Salon et langue des wars."""
         war = self.settings.war
-        self.intro(self.t("Où se passent les wars, et dans quelle langue.", "Where wars happen, and in which language."))
+        self.intro(self.t(
+            "Où se passent les wars, et dans quelle langue.", "Where wars happen, and in which language.",
+        ))
         self.channel_menu(
-            self.t("Salon", "Channel"), self.t("Sondages, rappels et joueurs manquants.", "Polls, reminders and missing players."), war
+            self.t("Salon", "Channel"),
+            self.t("Sondages, rappels et joueurs manquants.", "Polls, reminders and missing players."),
+            war,
         )
         self.language_menu(self.t("Bouton Copier et ses messages.", "Copy button and its messages."), war)
 
@@ -699,7 +724,9 @@ class ConfigPanel(ui.LayoutView):
         )
         self.channel_menu(
             self.t("Salon", "Channel"),
-            self.t("Où le staff poste la line-up (lignes LU et SUB).", "Where staff post the line-up (LU and SUB lines)."), lineup,
+            self.t("Où le staff poste la line-up (lignes LU et SUB).",
+                   "Where staff post the line-up (LU and SUB lines)."),
+            lineup,
         )
         self.channels_menu(
             self.t("Vocaux", "Voice channels"),
@@ -722,7 +749,7 @@ class ConfigPanel(ui.LayoutView):
     # --- Rappels (quotidiens et libres)
 
     def reminder_list(self) -> list:
-        """Rappels de la page ouverte."""
+        """Rappels de la page ouverte (Reminder ou CustomReminder, aucun hors des pages de rappels)."""
         if self.page == "reminders":
             return self.settings.reminders
         return self.daily_reminders() if self.page in ("sq_reminders", "war_reminders") else []
@@ -845,6 +872,5 @@ async def after_change(settings: GuildSettings, page: str) -> None:
         await announce_to(settings)
     elif page in ("war", "war_channel", "war_polls"):
         await post_war_polls(settings)
-        await refresh_copy_buttons(settings)
     elif page in ("sq", "sq_channel", "sq_planning", "sq_polls"):
         await post_sq_polls(settings)

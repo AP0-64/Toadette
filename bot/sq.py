@@ -11,13 +11,14 @@ from dataclasses import asdict
 
 import discord
 
-from .client import resolve_channel
+from .client import text_channel
 from .config import CAN_EMOJI, SQ_COLOR
 from .lobby import delete_lobby, open_lobby
-from .polls import empty_channel, hydrate_votes, refresh_buttons, send_poll
+from .polls import empty_channel, get_votes, refresh_buttons, send_poll
 from .settings import GuildSettings, database
 from .state import (
     Event,
+    Polls,
     channel_lock,
     find_lobbies,
     lobby_timestamp,
@@ -25,8 +26,6 @@ from .state import (
     read_channel,
 )
 from .timeutil import at_time, last_time, zone
-
-Polls = dict[str, tuple[discord.Message, Event]]
 
 
 # --- Planning -----------------------------------------------------------------
@@ -60,14 +59,14 @@ def remember_planning(settings: GuildSettings, message: discord.Message | None) 
     return True
 
 
-def todays_events(settings: GuildSettings, now: datetime.datetime | None = None) -> list[Event]:
+def todays_events(settings: GuildSettings) -> list[Event]:
     """Events pas encore commencés du cycle en cours (24h à partir de l'heure des sondages).
 
     Aucun entre le vidage du salon et l'heure des sondages : le salon doit rester vide.
     """
     sq = settings.sq
     tz = zone(settings.timezone)
-    now = now or datetime.datetime.now(tz)
+    now = datetime.datetime.now(tz)
     start = last_time(sq.polls_time, tz, now)
     if sq.clean_time is not None and last_time(sq.clean_time, tz, now) > start:
         return []
@@ -106,8 +105,7 @@ async def process_channel(channel: discord.TextChannel, settings: GuildSettings)
         if event_id in lobbies:
             continue
         if event.timestamp - sq.lobby_before * 60 <= now < event.timestamp:
-            votes = await hydrate_votes(message)
-            await open_lobby(event, channel, list(votes[CAN_EMOJI]), sq)
+            await open_lobby(event, channel, list(get_votes(message.id)[CAN_EMOJI]), sq)
 
     for lobby in lobbies.values():
         timestamp = await lobby_timestamp(lobby, sq.lobby_before * 60)
@@ -115,24 +113,16 @@ async def process_channel(channel: discord.TextChannel, settings: GuildSettings)
             await delete_lobby(lobby)
 
 
-async def sq_channel(settings: GuildSettings) -> discord.TextChannel | None:
-    """Salon SQ du serveur (None si désactivé ou introuvable)."""
-    if settings.sq.channel_id is None:
-        return None
-    channel = await resolve_channel(settings.sq.channel_id)
-    return channel if isinstance(channel, discord.TextChannel) else None
-
-
 async def post_sq_polls(settings: GuildSettings) -> None:
     """Poste les sondages du jour qui manquent, et remet à jour les boutons des autres."""
-    channel = await sq_channel(settings)
+    channel = await text_channel(settings.sq.channel_id)
     if channel is None:
         return
     async with channel_lock(channel.id):
         try:
             state = await read_channel(channel, settings.sq.planning_authors)
             remember_planning(settings, state.planning)
-            for message, _ in list(state.polls.values()):
+            for message, _ in state.polls.values():
                 await refresh_buttons(message, settings)
             await post_missing(channel, settings, state.polls)
         except discord.HTTPException as e:
@@ -141,7 +131,7 @@ async def post_sq_polls(settings: GuildSettings) -> None:
 
 async def clean_sq(settings: GuildSettings) -> None:
     """Vide le salon SQ (sauf les messages épinglés), après avoir mémorisé le planning."""
-    channel = await sq_channel(settings)
+    channel = await text_channel(settings.sq.channel_id)
     if channel is None:
         return
     async with channel_lock(channel.id):

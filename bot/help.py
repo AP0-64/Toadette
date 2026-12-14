@@ -6,14 +6,14 @@ Discord de la personne (français ou anglais).
 """
 import discord
 
+from .config import TOADETTE_COLOR
 from .text import tr
-
-HELP_COLOR = 0xF47FFF
 
 # (clé, emoji, nom FR, nom EN, résumé FR, résumé EN)
 TOPICS = [
     ("home", "🏠", "Accueil", "Home", "Ce que fait Toadette", "What Toadette does"),
-    ("sq", "🎮", "SQ", "SQ", "Planning, sondages du jour, lobbies, rappels", "Schedule, daily polls, lobbies, reminders"),
+    ("sq", "🎮", "SQ", "SQ",
+     "Planning, sondages du jour, lobbies, rappels", "Schedule, daily polls, lobbies, reminders"),
     ("war", "⚔️", "War", "War",
      "Sondages, drops et raisons, Copier, rappels, manquants, line-up",
      "Polls, Dropped, Copy, reminders, missing players, line-up"),
@@ -25,7 +25,6 @@ TOPICS = [
 ]
 # Pages sans entrée dans le menu : page -> (section du menu, nom FR, nom EN)
 SUBPAGES = {"lineup": ("war", "⚔️ War — 📋 Line-up", "⚔️ War — 📋 Line-up")}
-TOPIC_KEYS = [key for key, *_ in TOPICS] + list(SUBPAGES)
 
 
 def topic_name(key: str, lang: str) -> str:
@@ -45,7 +44,7 @@ def help_page(topic: str, lang: str) -> discord.Embed:
     def t(french: str, english: str) -> str:
         return tr(lang, french, english)
 
-    embed = discord.Embed(title=f"Toadette — {topic_name(topic, lang)}", color=HELP_COLOR)
+    embed = discord.Embed(title=f"Toadette — {topic_name(topic, lang)}", color=TOADETTE_COLOR)
 
     def add(french_name: str, english_name: str, french: str, english: str) -> None:
         embed.add_field(name=t(french_name, english_name), value=t(french, english)[:1024], inline=False)
@@ -97,12 +96,14 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         add(
             "4. Lobby", "4. Lobby",
             "**1h avant** (par défaut) : fil privé `… - #12 - Lobby` avec tous les ✅, qui y sont pingés. "
-            "Pas de lobby (ni de ping) tant qu'il n'y a pas assez de ✅ pour une squad : 3 en 3v3, 2 en 2v2… Qui passe à ✅ plus tard rejoint le lobby, qui quitte "
-            "✅ en sort. Si un lien d'inscription est réglé, le message explique comment inscrire les squads "
+            "Pas de lobby (ni de ping) tant qu'il n'y a pas assez de ✅ pour une squad : 3 en 3v3, 2 en 2v2… "
+            "Qui passe à ✅ plus tard rejoint le lobby, qui quitte ✅ en sort. "
+            "Si un lien d'inscription est réglé, le message explique comment inscrire les squads "
             "avec `!c`. Le lobby est supprimé **4h après le début** (par défaut).",
             "**1h before** (default): private thread `… - #12 - Lobby` with every ✅, who are pinged. "
-            "No lobby (and no ping) until there are enough ✅ for one squad: 3 in 3v3, 2 in 2v2… Anyone switching to ✅ later joins the lobby, anyone leaving ✅ is "
-            "removed. If a registration link is set, the message explains how to register squads with `!c`. "
+            "No lobby (and no ping) until there are enough ✅ for one squad: 3 in 3v3, 2 in 2v2… "
+            "Anyone switching to ✅ later joins the lobby, anyone leaving ✅ is removed. "
+            "If a registration link is set, the message explains how to register squads with `!c`. "
             "The lobby is deleted **4h after the start** (default).",
         )
         add(
@@ -277,7 +278,8 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "  • `delai`: check before the war, e.g. `9m`.\n"
             "  • `heure-defaut`: time if the line-up has none, e.g. `21h` (`off` = none).\n"
             "  • `message`: `{sub}` = the pinged SUB, `{heure}` = the war time.\n"
-            "Everything can also be set in `/toadette config` → War → **📋 Line-up** button (more than 3 voice channels possible).",
+            "Everything can also be set in `/toadette config` → War → **📋 Line-up** button "
+            "(more than 3 voice channels possible).",
         )
 
     elif topic == "reminders":
@@ -295,7 +297,8 @@ def help_page(topic: str, lang: str) -> discord.Embed:
             "• Si Toadette était éteinte à l'heure prévue, le rappel part au redémarrage s'il a moins d'une heure "
             "de retard. Sinon, il est sauté.\n"
             "• 25 rappels au maximum par serveur.",
-            "• **Day**: `25/12` (day/month), `25/12/2027`, `tomorrow`, `monday`… Empty: the next time it is that hour.\n"
+            "• **Day**: `25/12` (day/month), `25/12/2027`, `tomorrow`, `monday`… "
+            "Empty: the next time it is that hour.\n"
             "• **Repeat**: `no`, `1 day`, `3 days`, `2 weeks`, `1 month`, `6h`… "
             "It counts from the first date: a monthly reminder on the 31st falls on the last day of shorter months.\n"
             "• A non-repeated reminder leaves the list once sent.\n"
@@ -344,7 +347,8 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         add(
             "Panneau /toadette config", "/toadette config panel",
             "L'**accueil** montre l'état de chaque section (🟢 activée, ⚪ désactivée). **Régler** ouvre une "
-            "section, puis **Ouvrir** un thème (sondages, rappels, drops, line-up…). Le menu du bas change de section.\n"
+            "section, puis **Ouvrir** un thème (sondages, rappels, drops, line-up…). "
+            "Le menu du bas change de section.\n"
             "Bouton bleu : formulaire. Bouton vert / gris : option activée / désactivée. "
             "Chaque changement est enregistré tout de suite. Toi seul vois le panneau, qui se ferme "
             "après 14 min sans clic. Les commandes de réglage ouvrent aussi la page concernée.",
@@ -407,12 +411,12 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         add(
             "Tout désactiver", "Turning things off",
             "SQ, wars ou line-up : la commande `salon` (ou `lineup-salon`) sans salon, ou le bouton rouge du panneau.\n"
-            "Lobbies : `/toadette sq delais lobby:0`. Vidage du salon SQ : `/toadette sq heure-nettoyage off`. Joueurs manquants : "
-            "`/toadette war manquants heure:off`. Nettoyage : `/toadette nettoyage heure off`. "
+            "Lobbies : `/toadette sq delais lobby:0`. Vidage du salon SQ : `/toadette sq heure-nettoyage off`. "
+            "Joueurs manquants : `/toadette war manquants heure:off`. Nettoyage : `/toadette nettoyage heure off`. "
             "Bouton Copier, Can sub, Dropped : boutons verts / gris de la page Sondages du panneau.",
             "SQ, wars or line-up: the `salon` (or `lineup-salon`) command with no channel, or the panel's red button.\n"
-            "Lobbies: `/toadette sq delais lobby:0`. SQ channel emptying: `/toadette sq heure-nettoyage off`. Missing players: "
-            "`/toadette war manquants heure:off`. Cleanup: `/toadette nettoyage heure off`. "
+            "Lobbies: `/toadette sq delais lobby:0`. SQ channel emptying: `/toadette sq heure-nettoyage off`. "
+            "Missing players: `/toadette war manquants heure:off`. Cleanup: `/toadette nettoyage heure off`. "
             "Copy button, Can sub, Dropped: the green / grey buttons on the panel's Polls page.",
         )
 
@@ -447,10 +451,10 @@ def help_page(topic: str, lang: str) -> discord.Embed:
         )
         add(
             "⚙️ Réglages et astuces", "⚙️ Settings & tips",
-            "`/toadette config` (réservé à **Gérer le serveur**), messages d'allumage et d'arrêt, annonces de mise à jour, "
-            "formats des heures et des messages, comment tout désactiver.",
-            "`/toadette config` (needs **Manage Server**), start and stop messages, update announcements, time and message "
-            "formats, how to turn things off.",
+            "`/toadette config` (réservé à **Gérer le serveur**), messages d'allumage et d'arrêt, "
+            "annonces de mise à jour, formats des heures et des messages, comment tout désactiver.",
+            "`/toadette config` (needs **Manage Server**), start and stop messages, "
+            "update announcements, time and message formats, how to turn things off.",
         )
     embed.set_footer(text=t(
         "Les valeurs « par défaut » peuvent avoir été changées sur ce serveur : /toadette config les affiche.",

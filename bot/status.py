@@ -6,7 +6,7 @@
 - kill -9, coupure de courant, NAS planté : le bot ne peut rien écrire sur le moment.
   Il écrit un signe de vie chaque minute dans data/heartbeat, effacé à l'arrêt propre.
   S'il le retrouve en démarrant, l'arrêt était brutal : il envoie alors (en retard)
-  les messages d'arrêt et une alerte dans ALERT_CHANNEL_ID.
+  les messages d'arrêt et une alerte dans OWNER_CHANNEL_ID.
 
 Tout cela n'est actif que si TOADETTE_STATUS_MESSAGES=1 (mis dans compose.yaml, donc
 seulement pour le Docker du NAS) : un lancement en local n'envoie rien à personne.
@@ -17,10 +17,11 @@ import time
 
 import discord
 
-from .client import client, resolve_channel
-from .config import ALERT_CHANNEL_ID
+from .client import client
+from .config import OWNER_CHANNEL_ID
 from .config import status_messages_enabled as enabled
 from .settings import DB_PATH, all_settings
+from .text import send_text
 from .updates import announce_update
 
 # Temps maximum pour envoyer les messages d'arrêt (docker stop tue au bout de 10 s)
@@ -28,7 +29,6 @@ OFFLINE_TIMEOUT = 8
 HEARTBEAT_PATH = DB_PATH.parent / "heartbeat"
 HEARTBEAT_EVERY = 60  # secondes
 
-_mentions = discord.AllowedMentions(everyone=True, roles=True, users=True)
 # Dernier signe de vie du lancement précédent (None : il s'était arrêté proprement)
 _crashed_at: float | None = None
 # Propriétaire du bot, pingé dans les alertes (lu au démarrage)
@@ -46,7 +46,7 @@ def read_previous_run() -> None:
     try:
         _crashed_at = float(HEARTBEAT_PATH.read_text(encoding="utf-8").strip())
     except FileNotFoundError:
-        _crashed_at = None
+        pass  # Arrêt propre
     except (OSError, ValueError):
         _crashed_at = time.time()  # Fichier illisible : arrêt brutal, heure inconnue
     write_heartbeat()
@@ -82,23 +82,10 @@ def clear_heartbeat() -> None:
 
 # --- Envoi --------------------------------------------------------------------
 
-async def _send(channel_id: int, text: str) -> bool:
-    """Envoie un message d'état. True si envoyé."""
-    channel = await resolve_channel(channel_id)
-    if not isinstance(channel, discord.TextChannel) or not text.strip():
-        return False
-    try:
-        await channel.send(text[:2000], allowed_mentions=_mentions)
-        return True
-    except discord.HTTPException as e:
-        print(f"Impossible d'envoyer le message d'état ({channel_id}) : {e}")
-        return False
-
-
 async def announce(online: bool) -> None:
     """Prévient chaque serveur qui a choisi un salon d'état."""
     jobs = [
-        _send(s.status.channel_id, s.status.online_text if online else s.status.offline_text)
+        send_text(s.status.channel_id, s.status.online_text if online else s.status.offline_text)
         for s in all_settings()
         if s.status.channel_id is not None
     ]
@@ -113,7 +100,7 @@ async def announce(online: bool) -> None:
 async def alert_owner(text: str) -> bool:
     """Alerte dans le salon du propriétaire, avec un ping pour être notifié. True si envoyée."""
     ping = f"<@{_owner_id}> " if _owner_id else ""
-    return await _send(ALERT_CHANNEL_ID, f"{ping}{text}")
+    return await send_text(OWNER_CHANNEL_ID, f"{ping}{text}")
 
 
 async def _find_owner() -> None:

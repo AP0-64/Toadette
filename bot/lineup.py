@@ -17,12 +17,13 @@ import random
 import re
 import time
 from dataclasses import dataclass
+from zoneinfo import ZoneInfo
 
 import discord
 
-from .client import client, resolve_channel
+from .client import client, text_channel
 from .settings import GuildSettings
-from .timeutil import ZoneInfo, at_time, zone
+from .timeutil import at_time, zone
 
 MENTION = re.compile(r"<@!?(\d+)>")
 TIMESTAMP = re.compile(r"<t:(\d+)(?::[a-zA-Z])?>")
@@ -122,11 +123,11 @@ def voice_members(guild: discord.Guild, voice_ids: list[int]) -> set[int]:
 async def check_lineups(settings: GuildSettings) -> None:
     """Vérifie le vocal des wars dont c'est l'heure (check_before minutes avant)."""
     lineup_settings = settings.lineup
-    if lineup_settings.channel_id is None or not lineup_settings.voice_ids:
+    if not lineup_settings.voice_ids:
         return
     guild = client.get_guild(settings.guild_id)
-    channel = await resolve_channel(lineup_settings.channel_id)
-    if guild is None or not isinstance(channel, discord.TextChannel):
+    channel = await text_channel(lineup_settings.channel_id)
+    if guild is None or channel is None:
         return
 
     now = time.time()
