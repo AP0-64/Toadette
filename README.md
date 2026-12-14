@@ -15,6 +15,13 @@ pip install -r requirements.txt
 cp .env.exemple .env   # puis colle le token du bot dans DISCORD_TOKEN_TOADETTE
 ```
 
+`.env` contient tout ce qui est privé et n'est jamais publié :
+
+| Variable | Rôle |
+| --- | --- |
+| `DISCORD_TOKEN_TOADETTE` | Token du bot (obligatoire) |
+| `TOADETTE_OWNER_CHANNEL` | Identifiant du salon privé du propriétaire : ajouts du bot sur un serveur et alertes de plantage. Vide : personne n'est prévenu |
+
 Lancer le bot :
 
 ```bash
@@ -134,7 +141,7 @@ Selon la façon dont le bot s'arrête :
 | Erreur Python qui arrête le bot | Tout de suite, si Discord répond encore | Tout de suite, avec l'erreur |
 | `kill -9`, coupure de courant, NAS planté (ou erreur dont l'alerte n'a pas pu partir) | Au redémarrage, juste avant le message d'allumage | Au redémarrage, avec l'heure du dernier signe de vie |
 
-L'alerte est envoyée dans `OWNER_CHANNEL_ID` ([bot/config.py](bot/config.py)) et pinge le propriétaire du bot (portail développeur). Pour reconnaître un arrêt brutal, le bot écrit chaque minute l'heure dans `data/heartbeat` et efface ce fichier quand il s'arrête proprement : s'il le retrouve en démarrant, c'est qu'il a été coupé. Pendant l'arrêt, un deuxième Ctrl+C coupe tout de suite.
+L'alerte est envoyée dans le salon `TOADETTE_OWNER_CHANNEL` (dans `.env`) et pinge le propriétaire du bot (portail développeur). Pour reconnaître un arrêt brutal, le bot écrit chaque minute l'heure dans `data/heartbeat` et efface ce fichier quand il s'arrête proprement : s'il le retrouve en démarrant, c'est qu'il a été coupé. Pendant l'arrêt, un deuxième Ctrl+C coupe tout de suite.
 
 ## Annonces de mise à jour
 
@@ -156,7 +163,7 @@ Détails : /toadette help
 Quand le bot est ajouté sur un serveur :
 
 - la personne qui l'a ajouté reçoit en privé un message de présentation (français et anglais) qui l'invite à taper `/toadette config` ;
-- le salon `OWNER_CHANNEL_ID` ([bot/config.py](bot/config.py)) reçoit « X a ajouté Toadette sur le serveur Y ».
+- le salon `TOADETTE_OWNER_CHANNEL` (dans `.env`) reçoit « X a ajouté Toadette sur le serveur Y ».
 
 ## Permissions Discord
 

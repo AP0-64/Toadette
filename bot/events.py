@@ -3,7 +3,7 @@ import discord
 
 from . import commands  # noqa: F401  # pylint: disable=unused-import  (enregistre les commandes)
 from .client import client, text_channel, tree
-from .config import OWNER_CHANNEL_ID
+from .config import owner_channel_id
 from .polls import PollView
 from .scheduler import start_loops
 from .settings import all_settings, get_settings
@@ -96,7 +96,7 @@ async def on_guild_join(guild: discord.Guild) -> None:
     if adder is not None:
         await send_dm(adder, WELCOME.format(guild=guild.name))
     who = f"{adder.display_name} (@{adder.name})" if adder else "Quelqu'un"
-    channel = await text_channel(OWNER_CHANNEL_ID)
+    channel = await text_channel(owner_channel_id())
     if channel is None:
         return
     try:

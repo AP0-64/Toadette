@@ -1,8 +1,10 @@
-# Token Discord
-.env
+# Token Discord et salon du propriétaire
+.env*
+!.env.exemple
 
 # Base SQLite et signe de vie du bot
 data/
+*.db
 
 # Python
 .venv/

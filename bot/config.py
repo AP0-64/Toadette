@@ -2,12 +2,9 @@
 
 Ce qui se règle par serveur (salons, heures, messages, durées…) est dans
 settings.py et se modifie avec /toadette config ou les commandes /toadette.
+Ce qui est privé (token, salon du propriétaire) est dans .env, jamais publié.
 """
 import os
-
-# Salon du serveur du propriétaire : bot ajouté quelque part, plantage ou arrêt brutal
-# https://discord.com/channels/1493980197773643990/1577453121704296539
-OWNER_CHANNEL_ID = 1577453121704296539
 
 # Nombre max de messages relus pour retrouver le planning et les sondages du salon
 HISTORY_LIMIT = 200
@@ -38,3 +35,12 @@ def status_messages_enabled() -> bool:
     Lu à chaque fois, car .env est chargé après l'import.
     """
     return os.getenv("TOADETTE_STATUS_MESSAGES", "").strip().lower() in {"1", "true", "yes", "oui"}
+
+
+def owner_channel_id() -> int | None:
+    """Salon privé du propriétaire : bot ajouté quelque part, plantage ou arrêt brutal.
+
+    TOADETTE_OWNER_CHANNEL dans .env. None s'il est absent : personne n'est prévenu.
+    """
+    value = os.getenv("TOADETTE_OWNER_CHANNEL", "").strip()
+    return int(value) if value.isdecimal() else None

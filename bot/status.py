@@ -6,7 +6,7 @@
 - kill -9, coupure de courant, NAS planté : le bot ne peut rien écrire sur le moment.
   Il écrit un signe de vie chaque minute dans data/heartbeat, effacé à l'arrêt propre.
   S'il le retrouve en démarrant, l'arrêt était brutal : il envoie alors (en retard)
-  les messages d'arrêt et une alerte dans OWNER_CHANNEL_ID.
+  les messages d'arrêt et une alerte au propriétaire (TOADETTE_OWNER_CHANNEL).
 
 Tout cela n'est actif que si TOADETTE_STATUS_MESSAGES=1 (mis dans compose.yaml, donc
 seulement pour le Docker du NAS) : un lancement en local n'envoie rien à personne.
@@ -18,7 +18,7 @@ import time
 import discord
 
 from .client import client
-from .config import OWNER_CHANNEL_ID
+from .config import owner_channel_id
 from .config import status_messages_enabled as enabled
 from .settings import DB_PATH, all_settings
 from .text import send_text
@@ -98,9 +98,12 @@ async def announce(online: bool) -> None:
 
 
 async def alert_owner(text: str) -> bool:
-    """Alerte dans le salon du propriétaire, avec un ping pour être notifié. True si envoyée."""
+    """Alerte dans le salon du propriétaire, avec un ping pour être notifié. True s'il n'y a plus rien à envoyer."""
+    channel_id = owner_channel_id()
+    if channel_id is None:
+        return True  # Pas de salon réglé : pas d'alerte
     ping = f"<@{_owner_id}> " if _owner_id else ""
-    return await send_text(OWNER_CHANNEL_ID, f"{ping}{text}")
+    return await send_text(channel_id, f"{ping}{text}")
 
 
 async def _find_owner() -> None:
