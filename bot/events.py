@@ -4,12 +4,14 @@ import discord
 from . import commands  # noqa: F401  # pylint: disable=unused-import  (enregistre les commandes)
 from .client import client, text_channel, tree
 from .config import owner_channel_id
+from .i18n import CommandTranslator, language_name, t
 from .polls import PollView
 from .scheduler import start_loops
 from .settings import all_settings, get_settings
 from .sq import post_sq_polls, process_channel
 from .state import channel_lock, planning_events
 from .status import on_startup
+from .text import guild_language
 from .war import post_war_polls
 
 _started = False
@@ -26,6 +28,7 @@ async def on_ready() -> None:
 
     await on_startup()
     client.add_view(PollView())
+    await tree.set_translator(CommandTranslator())  # Avant sync : noms et descriptions dans chaque langue
     try:
         await tree.sync()
     except discord.HTTPException as e:
@@ -38,37 +41,6 @@ async def on_ready() -> None:
 
 
 # --- Ajout sur un serveur -----------------------------------------------------
-
-WELCOME = """\
-👋 **Merci d'avoir ajouté Toadette sur {guild} !**
-
-Toadette organise les events de ton serveur :
-- **SQ** : à partir d'un planning, elle poste chaque jour les sondages de dispo, ouvre un fil privé (lobby) pour ceux qui peuvent jouer, puis vide le salon chaque jour.
-- **Wars** : chaque jour, un sondage par horaire de war, des rappels, le nombre de joueurs manquants et un bouton pour copier les noms.
-- **Rappels** : des messages de ton choix, à la date de ton choix, répétés ou non.
-- **Nettoyage** : vide les salons de ton choix chaque jour à l'heure de ton choix.
-
-Pour l'instant elle ne fait rien : tout est désactivé tant que tu n'as pas choisi les salons.
-➡️ Sur ton serveur, tape **/toadette config** pour tout régler dans un panneau, ou **/toadette help** pour voir les commandes.
-
-Seuls les membres avec la permission « Gérer le serveur » peuvent changer les réglages.
-
----
-
-👋 **Thanks for adding Toadette to {guild}!**
-
-Toadette runs your server's events:
-- **SQ**: from a schedule, she posts the day's availability polls, opens a private thread (lobby) for those who can play, then empties the channel every day.
-- **Wars**: every day, one poll per war time, reminders, how many players are missing and a button to copy the names.
-- **Reminders**: any message, at any date, repeated or not.
-- **Cleanup**: empties the channels you choose every day at the time you choose.
-
-For now she does nothing: everything stays off until you pick the channels.
-➡️ On your server, type **/toadette config** to set everything up in a panel, or **/toadette help** to see the commands.
-
-Only members with the "Manage Server" permission can change the settings.
-"""
-
 
 async def find_adder(guild: discord.Guild) -> discord.User | discord.Member | None:
     """Qui a ajouté le bot, lu dans le journal d'audit (None sans la permission)."""
@@ -94,15 +66,21 @@ async def on_guild_join(guild: discord.Guild) -> None:
     """Bot ajouté : présentation en privé à celui qui l'a ajouté, et annonce au propriétaire."""
     adder = await find_adder(guild)
     if adder is not None:
-        await send_dm(adder, WELCOME.format(guild=guild.name))
-    who = f"{adder.display_name} (@{adder.name})" if adder else "Quelqu'un"
+        # Un message privé n'a pas de langue connue : celle du serveur
+        language = guild_language(get_settings(guild.id))
+        await send_dm(adder, t(language, "welcome", guild=guild.name, language=language_name(language)))
     channel = await text_channel(owner_channel_id())
     if channel is None:
         return
+    language = guild_language(get_settings(channel.guild.id))
+    if adder is not None:
+        text = t(language, "owner.added", who=f"{adder.display_name} (@{adder.name})", guild=guild.name)
+    else:
+        text = t(language, "owner.added_unknown", guild=guild.name)
     try:
         # Aucune mention : un nom de serveur « @everyone » ne pinguera personne
         await channel.send(
-            f"{who} a ajouté Toadette sur le serveur {guild.name}",
+            text,
             allowed_mentions=discord.AllowedMentions.none(),
         )
     except discord.HTTPException as e:

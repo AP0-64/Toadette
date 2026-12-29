@@ -10,10 +10,11 @@ import discord
 
 from .client import text_channel
 from .config import CAN_EMOJI, WAR_COLOR
+from .i18n import t
 from .polls import empty_channel, get_votes, refresh_buttons, send_poll, war_timestamp
 from .settings import GuildSettings
 from .state import channel_lock
-from .text import send_text
+from .text import guild_language, send_text
 from .timeutil import at_time, last_time, zone
 
 
@@ -64,7 +65,10 @@ async def post_war_polls(settings: GuildSettings) -> None:
             existing = await find_war_polls(channel)
             for timestamp in current_wars(settings):
                 if timestamp > now and timestamp not in existing:
-                    await send_poll(channel, settings.war, poll_title(settings, timestamp), timestamp, WAR_COLOR)
+                    await send_poll(
+                        channel, settings.war, poll_title(settings, timestamp), timestamp, WAR_COLOR,
+                        guild_language(settings),
+                    )
             for message in existing.values():
                 await refresh_buttons(message, settings)
         except discord.HTTPException as e:
@@ -79,7 +83,7 @@ async def missing_lines(settings: GuildSettings) -> list[str]:
     channel = await text_channel(war.channel_id)
     if channel is None:
         return []
-    lines = []
+    lines, lang = [], guild_language(settings)
     async with channel_lock(channel.id):
         polls = await find_war_polls(channel)
         for timestamp in current_wars(settings):
@@ -88,7 +92,7 @@ async def missing_lines(settings: GuildSettings) -> list[str]:
                 continue
             missing = war.team_size - len(get_votes(message.id)[CAN_EMOJI])
             if 0 < missing <= war.max_missing:
-                lines.append(f"<t:{timestamp}:t> : +{missing}")
+                lines.append(t(lang, "war.missing_line", time=f"<t:{timestamp}:t>", missing=missing))
     return lines
 
 

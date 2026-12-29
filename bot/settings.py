@@ -12,7 +12,6 @@ from typing import Any
 
 DB_PATH = Path(os.getenv("TOADETTE_DB", "data/toadette.db"))
 
-LANGUAGES = {"fr": "Français", "en": "English", "fr_en": "Français + English"}
 DEFAULT_PLANNING_AUTHOR = "MK8DX 150cc Lounge #sq-schedule"
 
 
@@ -20,7 +19,8 @@ DEFAULT_PLANNING_AUTHOR = "MK8DX 150cc Lounge #sq-schedule"
 class Reminder:
     """Message envoyé tous les jours à une heure donnée (heure du serveur)."""
     time: str  # "HH:MM"
-    text: str  # Peut contenir des mentions (@Rôle ou <@&id>) et plusieurs lignes
+    text: str = ""  # Peut contenir des mentions (@Rôle ou <@&id>) et plusieurs lignes
+    preset: str = ""  # Message par défaut (clé default.reminder.*), dans la langue du serveur : text est vide
 
 
 @dataclass
@@ -39,7 +39,6 @@ class CustomReminder:
 class PollSettings:
     """Ce qui est commun aux sondages de war et de SQ."""
     channel_id: int | None = None
-    language: str = "fr"  # Clé de LANGUAGES : bouton Copier, messages, lobbies
     polls_time: str = "23:35"  # Sondages des 24h suivantes
     sub: bool = True  # Catégorie ❕ Can sub
     dropped: bool = True  # Catégorie ✖️ Dropped
@@ -67,8 +66,8 @@ class WarSettings(PollSettings):
     title: str = "War"
     hours: list[str] = field(default_factory=lambda: ["20:00", "21:00", "22:00", "23:00"])
     reminders: list[Reminder] = field(default_factory=lambda: [
-        Reminder("09:00", "Oubliez pas de voter"),
-        Reminder("13:00", "Oubliez pas de mettre vos dispos"),
+        Reminder("09:00", preset="vote"),
+        Reminder("13:00", preset="availability"),
     ])
     missing_time: str | None = "17:00"  # None : pas de message des joueurs manquants
     team_size: int = 6
@@ -84,7 +83,7 @@ class LineupSettings:
     check_before: int = 9  # minutes avant la war : vérification du vocal
     default_time: str | None = None  # Heure de la war si la line-up n'en donne pas
     # {sub} = le remplaçant pingé, {heure} = l'heure de la war
-    text: str = "{sub} il manque quelqu'un pour la war de {heure}, viens en vocal !"
+    text: str | None = None  # None : message par défaut, dans la langue du serveur
 
 
 @dataclass
@@ -98,15 +97,14 @@ class PurgeSettings:
 class StatusSettings:
     """Messages envoyés quand le bot s'allume et quand il s'éteint."""
     channel_id: int | None = None  # None : aucun message
-    online_text: str = "✅ Toadette est en ligne."
-    offline_text: str = "💤 Toadette se désactive."
+    online_text: str | None = None  # None : message par défaut, dans la langue du serveur
+    offline_text: str | None = None
 
 
 @dataclass
 class UpdateSettings:
     """Annonce des mises à jour du bot."""
     channel_id: int | None = None  # None : pas d'annonce
-    language: str = "fr"  # Clé de LANGUAGES
     seen: str | None = None  # Empreinte du code déjà annoncée à ce serveur
     seen_changelog: str | None = None  # Dernière entrée du journal déjà annoncée
 
@@ -116,6 +114,7 @@ class GuildSettings:
     """Tous les réglages d'un serveur."""
     guild_id: int
     timezone: str = "Europe/Paris"
+    language: str | None = None  # Choisie avec /toadette langue. None : celle du serveur dans Discord
     sq: SQSettings = field(default_factory=SQSettings)
     war: WarSettings = field(default_factory=WarSettings)
     purge: PurgeSettings = field(default_factory=PurgeSettings)
@@ -144,8 +143,40 @@ def _reminder(data: dict[str, Any] | Reminder) -> Reminder:
     return data if isinstance(data, Reminder) else _build(Reminder, data)
 
 
+# Messages par défaut enregistrés tels quels, en français, avant l'arrivée des langues
+_OLD_REMINDERS = {"Oubliez pas de voter": "vote", "Oubliez pas de mettre vos dispos": "availability"}
+_OLD_TEXTS = {
+    ("lineup", "text"): "{sub} il manque quelqu'un pour la war de {heure}, viens en vocal !",
+    ("status", "online_text"): "✅ Toadette est en ligne.",
+    ("status", "offline_text"): "💤 Toadette se désactive.",
+}
+
+
+def migrate(data: dict[str, Any]) -> dict[str, Any]:
+    """Réglages d'avant la langue unique du serveur : elle est tirée des anciennes langues par section.
+
+    Celle de War, puis SQ, puis Mises à jour, en commençant par les sections activées. « Français +
+    English » devient français. Les messages par défaut jamais modifiés suivront la langue du serveur.
+    """
+    if "language" in data:
+        return data
+    data = json.loads(json.dumps(data))  # Copie : l'original n'est pas modifié
+    sections = [data.get(name) or {} for name in ("war", "sq", "updates")]
+    first = next((s for s in sections if s.get("channel_id")), sections[0])
+    data["language"] = "en" if first.get("language") == "en" else "fr"
+    for (section, name), old in _OLD_TEXTS.items():
+        if (data.get(section) or {}).get(name) == old:
+            data[section][name] = None
+    for reminder in sections[0].get("reminders", []):
+        if reminder.get("text") in _OLD_REMINDERS:
+            reminder["preset"] = _OLD_REMINDERS[reminder["text"]]
+            reminder["text"] = ""
+    return data
+
+
 def from_dict(data: dict[str, Any]) -> GuildSettings:
     """Réglages relus depuis le JSON de la base (les champs absents prennent leur défaut)."""
+    data = migrate(data)
     sq = _build(SQSettings, data.get("sq", {}))
     sq.pings = [_reminder(r) for r in sq.pings]
     war = _build(WarSettings, data.get("war", {}))
@@ -153,6 +184,7 @@ def from_dict(data: dict[str, Any]) -> GuildSettings:
     return GuildSettings(
         guild_id=data["guild_id"],
         timezone=data.get("timezone", "Europe/Paris"),
+        language=data["language"],
         sq=sq,
         war=war,
         purge=_build(PurgeSettings, data.get("purge", {})),

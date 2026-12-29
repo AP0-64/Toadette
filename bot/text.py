@@ -1,22 +1,51 @@
-"""Langues, mentions de rôles et envoi des messages réglés par les serveurs."""
+"""Choix de la langue, mentions de rôles et envoi des messages réglés par les serveurs."""
 import discord
 
-from .client import text_channel
+from .client import client, text_channel
+from .i18n import REFERENCE, resolve, t
+from .settings import GuildSettings, Reminder
 
 
-def tr(language: str, french: str, english: str, sep: str = " / ") -> str:
-    """Texte dans la langue réglée ("fr", "en" ou "fr_en" : les deux, séparés par sep)."""
-    if language == "en":
-        return english
-    if language == "fr_en":
-        return f"{french}{sep}{english}"
-    return french
-
+# --- Langue -------------------------------------------------------------------
 
 def ui_language(interaction: discord.Interaction) -> str:
-    """Langue des réponses aux commandes : celle du Discord de la personne."""
-    return "fr" if str(interaction.locale).startswith("fr") else "en"
+    """Langue des réponses privées et des formulaires : celle du Discord de la personne."""
+    return resolve(interaction.locale)
 
+
+def discord_language(guild_id: int) -> str:
+    """Langue du serveur dans Discord (guild_locale), sinon anglais."""
+    guild = client.get_guild(guild_id)
+    return resolve(guild.preferred_locale) if guild else REFERENCE
+
+
+def guild_language(settings: GuildSettings) -> str:
+    """Langue des messages publics et automatiques : choisie par le serveur, sinon celle de Discord."""
+    return resolve(settings.language) if settings.language else discord_language(settings.guild_id)
+
+
+# --- Messages par défaut ------------------------------------------------------
+# Un message jamais modifié n'est pas enregistré : il suit la langue du serveur.
+
+def status_text(settings: GuildSettings, online: bool) -> str:
+    """Message d'allumage ou d'arrêt."""
+    own = settings.status.online_text if online else settings.status.offline_text
+    return own or t(guild_language(settings), "default.online" if online else "default.offline")
+
+
+def lineup_text(settings: GuildSettings) -> str:
+    """Message qui appelle un remplaçant."""
+    return settings.lineup.text or t(guild_language(settings), "default.lineup")
+
+
+def reminder_text(settings: GuildSettings, reminder: Reminder) -> str:
+    """Message d'un rappel quotidien."""
+    if reminder.preset:
+        return t(guild_language(settings), f"default.reminder.{reminder.preset}")
+    return reminder.text
+
+
+# --- Mentions et envoi --------------------------------------------------------
 
 def resolve_mentions(guild: discord.Guild, text: str) -> str:
     """ "@Nom du rôle" -> vraie mention (les plus longs noms d'abord : "@En test" avant "@En")."""

@@ -18,8 +18,9 @@ from .reminders import (
     put_reminder,
     repeat_text,
 )
+from .i18n import t
 from .settings import CustomReminder, Reminder
-from .text import mentions_to_names, resolve_mentions
+from .text import guild_language, lineup_text, mentions_to_names, reminder_text, resolve_mentions, status_text
 from .timeutil import format_duration, is_timezone, parse_duration, parse_time, parse_times, zone
 
 if TYPE_CHECKING:
@@ -37,17 +38,17 @@ class FormError(ValueError):
 class PanelModal(discord.ui.Modal):
     """Formulaire lié au panneau. apply() vérifie puis modifie les réglages."""
 
-    def __init__(self, panel: ConfigPanel, french: str, english: str) -> None:
-        super().__init__(title=panel.t(french, english)[:45])
+    def __init__(self, panel: ConfigPanel, title: str) -> None:
+        super().__init__(title=panel.t(title)[:45])
         self.panel = panel
         self.t = panel.t
         self.settings = panel.settings
 
     def field(self, label: str, default: str, hint: str | None = None, **kwargs) -> discord.ui.TextInput:
-        """Ajoute un champ prérempli, avec une explication sous son nom."""
+        """Ajoute un champ prérempli, avec une explication sous son nom (label et hint : clés de traduction)."""
         # Discord refuse un texte prérempli plus long que la limite du champ
         item: discord.ui.TextInput = discord.ui.TextInput(default=default[:kwargs.get("max_length", 4000)], **kwargs)
-        self.add_item(discord.ui.Label(text=label[:45], description=hint and hint[:100], component=item))
+        self.add_item(discord.ui.Label(text=self.t(label)[:45], description=hint and self.t(hint)[:100], component=item))
         return item
 
     def time_of(self, item: discord.ui.TextInput) -> str:
@@ -55,27 +56,26 @@ class PanelModal(discord.ui.Modal):
         try:
             return parse_time(item.value)
         except ValueError as e:
-            raise FormError(self.t(
-                f"Heure invalide : `{item.value}`. Exemples : 20, 20h30, 23:35.",
-                f"Invalid time: `{item.value}`. Examples: 20, 20h30, 23:35.",
-            )) from e
+            raise FormError(self.t("error.time", value=item.value)) from e
 
     def duration_of(self, item: discord.ui.TextInput) -> int:
         """Durée saisie, en minutes."""
         try:
-            return parse_duration(item.value)
+            return parse_duration(item.value, self.panel.lang)
         except ValueError as e:
-            raise FormError(self.t(
-                f"Durée invalide : `{item.value}`. Exemples : 2h, 1h30, 90m.",
-                f"Invalid duration: `{item.value}`. Examples: 2h, 1h30, 90m.",
-            )) from e
+            raise FormError(self.t("error.duration", value=item.value)) from e
 
     def text_of(self, item: discord.ui.TextInput) -> str:
         """Message saisi, avec les "@Rôle" transformés en vraies mentions."""
         text = resolve_mentions(self.panel.guild, item.value.strip())
         if not text:
-            raise FormError(self.t("Le message est vide.", "The message is empty."))
+            raise FormError(self.t("error.empty"))
         return text
+
+    def text_or_default(self, item: discord.ui.TextInput, key: str) -> str | None:
+        """Message saisi, ou None s'il est resté le message par défaut (il suit alors la langue du serveur)."""
+        text = self.text_of(item)
+        return None if text == t(guild_language(self.settings), key) else text
 
     def readable(self, text: str) -> str:
         """Message à modifier : les mentions de rôles redeviennent "@Rôle"."""
@@ -100,19 +100,15 @@ class TimezoneModal(PanelModal):
     """Fuseau horaire du serveur."""
 
     def __init__(self, panel: ConfigPanel) -> None:
-        super().__init__(panel, "Fuseau horaire", "Time zone")
+        super().__init__(panel, "form.timezone.title")
         self.tz = self.field(
-            self.t("Fuseau", "Zone"), self.settings.timezone,
-            self.t("ex. Europe/Paris, America/New_York", "e.g. Europe/Paris, America/New_York"), max_length=64,
+            "form.timezone.label", self.settings.timezone, "form.timezone.hint", max_length=64,
         )
 
     def apply(self) -> None:
         name = self.tz.value.strip()
         if not is_timezone(name):
-            raise FormError(self.t(
-                f"Fuseau inconnu : `{name}`. `/toadette general fuseau` propose la liste.",
-                f"Unknown time zone: `{name}`. `/toadette general fuseau` suggests the list.",
-            ))
+            raise FormError(self.t("error.timezone", value=name))
         change_timezone(self.settings, name)
 
 
@@ -120,19 +116,19 @@ class StatusModal(PanelModal):
     """Textes envoyés quand le bot s'allume et quand il s'éteint."""
 
     def __init__(self, panel: ConfigPanel) -> None:
-        super().__init__(panel, "Allumage et arrêt", "Start and stop")
-        status = self.settings.status
+        super().__init__(panel, "form.status.title")
         self.online = self.field(
-            self.t("Quand le bot s'allume", "When the bot starts"), self.readable(status.online_text),
+            "form.status.online.label", self.readable(status_text(self.settings, True)),
             style=PARAGRAPH, max_length=1500,
         )
         self.offline = self.field(
-            self.t("Quand le bot s'éteint", "When the bot stops"), self.readable(status.offline_text),
+            "form.status.offline.label", self.readable(status_text(self.settings, False)),
             style=PARAGRAPH, max_length=1500,
         )
 
     def apply(self) -> None:
-        online, offline = self.text_of(self.online), self.text_of(self.offline)
+        online = self.text_or_default(self.online, "default.online")
+        offline = self.text_or_default(self.offline, "default.offline")
         self.settings.status.online_text, self.settings.status.offline_text = online, offline
 
 
@@ -142,12 +138,11 @@ class SQPlanningModal(PanelModal):
     """Qui peut poster le planning."""
 
     def __init__(self, panel: ConfigPanel) -> None:
-        super().__init__(panel, "Auteurs du planning", "Schedule authors")
+        super().__init__(panel, "form.planning.title")
         self.authors = self.field(
-            self.t("Auteurs, un par ligne", "Authors, one per line"),
+            "form.planning.label",
             "\n".join(self.settings.sq.planning_authors),
-            self.t("Noms d'utilisateur (pas les pseudos) ou nom du salon d'annonces suivi",
-                   "Usernames (not display names) or name of the followed announcement channel"),
+            "form.planning.hint",
             style=PARAGRAPH, required=False, max_length=1000,
         )
 
@@ -159,15 +154,15 @@ class SQPollsModal(PanelModal):
     """Heures du vidage du salon et des sondages SQ."""
 
     def __init__(self, panel: ConfigPanel) -> None:
-        super().__init__(panel, "SQ : horaires", "SQ: times")
+        super().__init__(panel, "form.sq_polls.title")
         sq = self.settings.sq
         self.clean = self.field(
-            self.t("Salon vidé à", "Channel emptied at"), sq.clean_time or "",
-            self.t("ex. 23:30. Vide : jamais", "e.g. 23:30. Empty: never"), required=False, max_length=8,
+            "form.sq_polls.clean.label", sq.clean_time or "",
+            "form.sq_polls.clean.hint", required=False, max_length=8,
         )
         self.polls = self.field(
-            self.t("Sondages postés à", "Polls posted at"), sq.polls_time,
-            self.t("ex. 23:35, juste après le vidage", "e.g. 23:35, right after the cleanup"), max_length=8,
+            "form.polls_time.label", sq.polls_time,
+            "form.sq_polls.polls.hint", max_length=8,
         )
 
     def apply(self) -> None:
@@ -180,20 +175,19 @@ class SQLobbyModal(PanelModal):
     """Ouverture et suppression du lobby, lien d'inscription."""
 
     def __init__(self, panel: ConfigPanel) -> None:
-        super().__init__(panel, "SQ : lobby", "SQ: lobby")
+        super().__init__(panel, "form.lobby.title")
         sq = self.settings.sq
         self.before = self.field(
-            self.t("Ouvert avant la SQ", "Opened before the SQ"), format_duration(sq.lobby_before),
-            self.t("ex. 1h. 0 : pas de lobby", "e.g. 1h. 0: no lobby"), max_length=16,
+            "form.lobby.before.label", format_duration(sq.lobby_before, panel.lang),
+            "form.lobby.before.hint", max_length=16,
         )
         self.after = self.field(
-            self.t("Supprimé après le début", "Deleted after the start"), format_duration(sq.cleanup_after),
-            self.t("ex. 4h", "e.g. 4h"), max_length=16,
+            "form.lobby.after.label", format_duration(sq.cleanup_after, panel.lang),
+            "form.lobby.after.hint", max_length=16,
         )
         self.url = self.field(
-            self.t("Lien du salon d'inscription", "Registration channel link"), sq.registration_url,
-            self.t("Facultatif. Le lobby explique alors comment inscrire les squads",
-                   "Optional. The lobby then explains how to register squads"),
+            "form.lobby.url.label", sq.registration_url,
+            "form.lobby.url.hint",
             required=False, max_length=200,
         )
 
@@ -209,30 +203,26 @@ class WarPollsModal(PanelModal):
     """Horaires des wars, heure des sondages, titre."""
 
     def __init__(self, panel: ConfigPanel) -> None:
-        super().__init__(panel, "War : horaires et titre", "War: times and title")
+        super().__init__(panel, "form.war_polls.title")
         war = self.settings.war
         self.hours = self.field(
-            self.t("Horaires des wars", "War times"), " ".join(war.hours),
-            self.t("ex. 20 21 22 23 ou 20h30 21h30", "e.g. 20 21 22 23 or 20h30 21h30"), max_length=200,
+            "form.war_polls.times.label", " ".join(war.hours),
+            "form.war_polls.times.hint", max_length=200,
         )
         self.polls = self.field(
-            self.t("Sondages postés à", "Polls posted at"), war.polls_time,
-            self.t("ex. 23:35, pour les wars des 24h suivantes", "e.g. 23:35, for the next 24 hours' wars"),
+            "form.polls_time.label", war.polls_time, "form.war_polls.polls.hint",
             max_length=8,
         )
         self.poll_title = self.field(
-            self.t("Titre des sondages", "Poll title"), war.title,
-            self.t("Suivi de l'heure : « War 21 »", "Followed by the time: \"War 21\""), max_length=50,
+            "form.war_polls.name.label", war.title,
+            "form.war_polls.name.hint", max_length=50,
         )
 
     def apply(self) -> None:
         try:
             hours = parse_times(self.hours.value)
         except ValueError as e:
-            raise FormError(self.t(
-                f"Horaires invalides : `{self.hours.value}`. Exemples : 20 21 22 23 ou 20h30 21h30.",
-                f"Invalid times: `{self.hours.value}`. Examples: 20 21 22 23 or 20h30 21h30.",
-            )) from e
+            raise FormError(self.t("error.times", value=self.hours.value)) from e
         polls = self.time_of(self.polls)
         war = self.settings.war
         war.hours, war.polls_time, war.title = hours, polls, self.poll_title.value.strip() or "War"
@@ -242,21 +232,18 @@ class WarMissingModal(PanelModal):
     """Message des joueurs manquants."""
 
     def __init__(self, panel: ConfigPanel) -> None:
-        super().__init__(panel, "Joueurs manquants", "Missing players")
+        super().__init__(panel, "form.missing.title")
         war = self.settings.war
         self.time = self.field(
-            self.t("Heure", "Time"), war.missing_time or "",
-            self.t("ex. 17h. Vide : désactivé", "e.g. 17h. Empty: off"), required=False, max_length=8,
+            "form.time.label", war.missing_time or "", "form.missing.time.hint", required=False, max_length=8,
         )
-        self.team = self.field(self.t("Joueurs par équipe", "Players per team"), str(war.team_size), max_length=2)
+        self.team = self.field("form.missing.team.label", str(war.team_size), max_length=2)
         self.max = self.field(
-            self.t("Manquants au maximum", "Missing at most"), str(war.max_missing),
-            self.t("Une war à qui il manque plus de joueurs n'est pas signalée",
-                   "A war missing more players isn't reported"), max_length=2,
+            "form.missing.max.label", str(war.max_missing),
+            "form.missing.max.hint", max_length=2,
         )
         self.text = self.field(
-            "Message", self.readable(war.missing_text),
-            self.t("{manquants} = la liste. @Rôle pinge", "{manquants} = the list. @Role pings"),
+            "form.message.label", self.readable(war.missing_text), "form.missing.text.hint",
             style=PARAGRAPH, max_length=1500,
         )
 
@@ -267,7 +254,7 @@ class WarMissingModal(PanelModal):
         except ValueError:
             team = most = 0
         if team < 1 or most < 1:
-            raise FormError(self.t("Il faut des nombres d'au moins 1.", "Numbers must be at least 1."))
+            raise FormError(self.t("error.numbers"))
         text = self.text_of(self.text)
         war = self.settings.war
         war.missing_time, war.team_size, war.max_missing, war.missing_text = time_value, team, most, text
@@ -277,30 +264,27 @@ class LineupModal(PanelModal):
     """Délai de vérification, heure par défaut et message de la line-up."""
 
     def __init__(self, panel: ConfigPanel) -> None:
-        super().__init__(panel, "Line-up", "Line-up")
+        super().__init__(panel, "form.lineup.title")
         lineup = self.settings.lineup
         self.before = self.field(
-            self.t("Vérification avant la war", "Check before the war"), format_duration(lineup.check_before),
-            self.t("ex. 9m", "e.g. 9m"), max_length=16,
+            "form.lineup.before.label", format_duration(lineup.check_before, panel.lang),
+            "form.lineup.before.hint", max_length=16,
         )
         self.default = self.field(
-            self.t("Heure par défaut", "Default time"), lineup.default_time or "",
-            self.t("Si la line-up n'en donne pas. Vide : line-up ignorée", "If the line-up has none. Empty: ignored"),
+            "form.lineup.default.label", lineup.default_time or "", "form.lineup.default.hint",
             required=False, max_length=8,
         )
         self.text = self.field(
-            "Message", self.readable(lineup.text),
-            self.t("{sub} = le remplaçant pingé, {heure} = l'heure de la war",
-                   "{sub} = the pinged substitute, {heure} = the war time"),
+            "form.message.label", self.readable(lineup_text(self.settings)), "form.lineup.text.hint",
             style=PARAGRAPH, max_length=1500,
         )
 
     def apply(self) -> None:
         before = self.duration_of(self.before)
         if before < 1:
-            raise FormError(self.t("Le délai doit être d'au moins 1 minute.", "The delay must be at least 1 minute."))
+            raise FormError(self.t("error.delay"))
         default = self.time_of(self.default) if self.default.value.strip() else None
-        text = self.text_of(self.text)
+        text = self.text_or_default(self.text, "default.lineup")
         lineup = self.settings.lineup
         lineup.check_before, lineup.default_time, lineup.text = before, default, text
 
@@ -311,11 +295,10 @@ class DropWindowModal(PanelModal):
     """Délai du Dropped de la section ouverte."""
 
     def __init__(self, panel: ConfigPanel) -> None:
-        super().__init__(panel, "Délai du Dropped", "Dropped window")
+        super().__init__(panel, "form.drop.title")
         self.options = panel.poll_options()
         self.window = self.field(
-            self.t("Dropped si ❌ à moins de", "Dropped if ❌ less than"), format_duration(self.options.drop_window),
-            self.t("avant le début, ex. 2h", "before the start, e.g. 2h"), max_length=16,
+            "form.drop.label", format_duration(self.options.drop_window, panel.lang), "form.drop.hint", max_length=16,
         )
 
     def apply(self) -> None:
@@ -326,19 +309,15 @@ class DailyReminderModal(PanelModal):
     """Ajout ou modification d'un rappel quotidien des wars ou des SQ."""
 
     def __init__(self, panel: ConfigPanel, reminder: Reminder | None = None) -> None:
-        if reminder is None:
-            super().__init__(panel, "Nouveau rappel quotidien", "New daily reminder")
-        else:
-            super().__init__(panel, "Modifier le rappel", "Edit the reminder")
+        super().__init__(panel, "form.edit_reminder.title" if reminder else "form.daily.title")
         self.reminder = reminder
         self.time = self.field(
-            self.t("Heure", "Time"), reminder.time if reminder else "",
-            self.t("Chaque jour à cette heure, ex. 9h, 13:00", "Every day at this time, e.g. 9h, 13:00"), max_length=8,
+            "form.time.label", reminder.time if reminder else "", "form.daily.time.hint", max_length=8,
         )
         self.text = self.field(
-            "Message", self.readable(reminder.text) if reminder else "",
-            self.t("@Rôle pinge ce rôle", "@Role pings that role"), style=PARAGRAPH, max_length=1900,
-            placeholder=self.t("Oubliez pas de voter @Membres", "Don't forget to vote @Members"),
+            "form.message.label", self.readable(reminder_text(self.settings, reminder)) if reminder else "",
+            "form.daily.text.hint", style=PARAGRAPH, max_length=1900,
+            placeholder=self.t("form.daily.text.placeholder"),
         )
 
     def apply(self) -> None:
@@ -346,8 +325,10 @@ class DailyReminderModal(PanelModal):
         reminders = self.panel.daily_reminders()
         kept = [r for r in reminders if r is not self.reminder]
         if len(kept) >= MAX_REMINDERS:
-            raise FormError(self.t(f"{MAX_REMINDERS} rappels au maximum.", f"{MAX_REMINDERS} reminders at most."))
+            raise FormError(self.t("error.too_many", max=MAX_REMINDERS))
         new = Reminder(hhmm, text)
+        if self.reminder is not None and self.reminder.preset and text == reminder_text(self.settings, self.reminder):
+            new = Reminder(hhmm, preset=self.reminder.preset)  # Texte par défaut inchangé
         reminders[:] = sorted([*kept, new], key=lambda r: r.time)
         if self.reminder is not None:
             self.panel.reminder = new
@@ -359,58 +340,47 @@ class ReminderModal(PanelModal):
     """Ajout ou modification d'un rappel libre."""
 
     def __init__(self, panel: ConfigPanel, reminder: CustomReminder | None = None) -> None:
-        if reminder is None:
-            super().__init__(panel, "Nouveau rappel", "New reminder")
-        else:
-            super().__init__(panel, "Modifier le rappel", "Edit the reminder")
+        super().__init__(panel, "form.edit_reminder.title" if reminder else "form.reminder.title")
         self.reminder = reminder
         day = hhmm = repeat = text = ""
         if reminder:
             when = datetime.datetime.fromtimestamp(reminder.next_at, zone(self.settings.timezone))
-            day, hhmm = f"{when:%d/%m/%Y}", f"{when:%H:%M}"
-            repeat = repeat_text(reminder, panel.lang) if reminder.every else self.t("non", "no")
+            day, hhmm = when.strftime(self.t("format.date_full")), f"{when:%H:%M}"
+            repeat = repeat_text(reminder, panel.lang) if reminder.every else self.t("form.reminder.repeat.placeholder")
             text = self.readable(reminder.text)
         self.channel: discord.ui.ChannelSelect = discord.ui.ChannelSelect(
             channel_types=TEXT_CHANNELS, required=True,
             default_values=panel.existing([reminder.channel_id]) if reminder else [],
         )
-        self.add_item(discord.ui.Label(text=self.t("Salon", "Channel"), component=self.channel))
+        self.add_item(discord.ui.Label(text=self.t("form.channel.label"), component=self.channel))
         self.day = self.field(
-            self.t("Jour", "Day"), day,
-            self.t("25/12, 25/12/2027, demain, lundi… Vide : la prochaine fois qu'il est cette heure.",
-                   "25/12 (day/month), 25/12/2027, tomorrow, monday… Empty: next time it is that hour."),
+            "form.reminder.day.label", day, "form.reminder.day.hint",
             required=False, max_length=20,
         )
-        self.time = self.field(self.t("Heure", "Time"), hhmm, "20h30, 9:00…", max_length=8)
+        self.time = self.field("form.time.label", hhmm, "form.reminder.time.hint", max_length=8)
         self.repeat = self.field(
-            self.t("Répétition", "Repeat"), repeat,
-            self.t("non, 1 jour, 3 jours, 2 semaines, 1 mois, 6h…", "no, 1 day, 3 days, 2 weeks, 1 month, 6h…"),
-            required=False, max_length=30, placeholder=self.t("non", "no"),
+            "form.reminder.repeat.label", repeat, "form.reminder.repeat.hint",
+            required=False, max_length=30, placeholder=self.t("form.reminder.repeat.placeholder"),
         )
         self.text = self.field(
-            "Message", text, style=PARAGRAPH, max_length=1900,
-            placeholder=self.t("@Membres réunion ce soir !", "@Members meeting tonight!"),
+            "form.message.label", text, style=PARAGRAPH, max_length=1900,
+            placeholder=self.t("form.reminder.text.placeholder"),
         )
 
     def apply(self) -> None:
         settings = self.settings
         # Modifié alors qu'il vient d'être envoyé ou supprimé : il est recréé
         if len([r for r in settings.reminders if r is not self.reminder]) >= MAX_REMINDERS:
-            raise FormError(self.t(f"{MAX_REMINDERS} rappels au maximum.", f"{MAX_REMINDERS} reminders at most."))
+            raise FormError(self.t("error.too_many", max=MAX_REMINDERS))
         try:
-            repeat = parse_repeat(self.repeat.value)
+            repeat = parse_repeat(self.repeat.value, self.panel.lang)
         except ValueError as e:
-            raise FormError(self.t(
-                f"Répétition invalide : `{self.repeat.value}`. Exemples : non, 1 jour, 2 semaines, 1 mois, 6h.",
-                f"Invalid repeat: `{self.repeat.value}`. Examples: no, 1 day, 2 weeks, 1 month, 6h.",
-            )) from e
+            raise FormError(self.t("error.repeat", value=self.repeat.value)) from e
         try:
-            start = parse_start(self.day.value, self.time.value, datetime.datetime.now(zone(settings.timezone)))
+            now = datetime.datetime.now(zone(settings.timezone))
+            start = parse_start(self.day.value, self.time.value, now, self.panel.lang)
         except (ValueError, OverflowError) as e:
-            raise FormError(self.t(
-                "Jour ou heure invalide, ou déjà passé. Exemples : 25/12, demain, lundi ; 20h30.",
-                "Invalid or past day or time. Examples: 25/12 (day/month), tomorrow, monday; 20:30.",
-            )) from e
+            raise FormError(self.t("error.start", value=f"{self.day.value} {self.time.value}".strip())) from e
         text = self.text_of(self.text)
         new = put_reminder(
             settings, self.channel.values[0].id, text, start, repeat, self.reminder.id if self.reminder else None
@@ -423,10 +393,9 @@ class PurgeTimeModal(PanelModal):
     """Heure du nettoyage."""
 
     def __init__(self, panel: ConfigPanel) -> None:
-        super().__init__(panel, "Heure du nettoyage", "Cleanup time")
+        super().__init__(panel, "form.purge.title")
         self.time = self.field(
-            self.t("Heure", "Time"), self.settings.purge.time or "",
-            self.t("ex. 23:30. Vide : désactivé", "e.g. 23:30. Empty: off"), required=False, max_length=8,
+            "form.time.label", self.settings.purge.time or "", "form.purge.hint", required=False, max_length=8,
         )
 
     def apply(self) -> None:

@@ -25,6 +25,7 @@ from .state import (
     planning_events,
     read_channel,
 )
+from .text import guild_language
 from .timeutil import at_time, last_time, zone
 
 
@@ -84,7 +85,7 @@ async def post_missing(channel: discord.TextChannel, settings: GuildSettings, po
     for event in sorted(todays_events(settings), key=lambda e: e.timestamp):
         if event.event_id not in polls:
             title = f"{event.format_type} (ID: #{event.event_id})"
-            message = await send_poll(channel, settings.sq, title, event.timestamp, SQ_COLOR)
+            message = await send_poll(channel, settings.sq, title, event.timestamp, SQ_COLOR, guild_language(settings))
             polls[event.event_id] = (message, event)
 
 
@@ -105,7 +106,7 @@ async def process_channel(channel: discord.TextChannel, settings: GuildSettings)
         if event_id in lobbies:
             continue
         if event.timestamp - sq.lobby_before * 60 <= now < event.timestamp:
-            await open_lobby(event, channel, list(get_votes(message.id)[CAN_EMOJI]), sq)
+            await open_lobby(event, channel, list(get_votes(message.id)[CAN_EMOJI]), sq, guild_language(settings))
 
     for lobby in lobbies.values():
         timestamp = await lobby_timestamp(lobby, sq.lobby_before * 60)

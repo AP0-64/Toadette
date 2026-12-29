@@ -8,58 +8,57 @@ import datetime
 import re
 from zoneinfo import ZoneInfo
 
+from .i18n import t, word_map, words
 from .settings import CustomReminder, GuildSettings, save_settings
-from .text import send_text, tr
-from .timeutil import parse_time, zone
+from .text import send_text
+from .timeutil import any_of, normalize, parse_time, zone
 
 MAX_REMINDERS = 25  # Taille max d'un menu Discord
 # Retard accepté (redémarrage du bot…). Au-delà, l'envoi manqué est sauté.
 GRACE = 60 * 60
 
-WEEKDAYS = [
-    ("lundi", "monday"), ("mardi", "tuesday"), ("mercredi", "wednesday"), ("jeudi", "thursday"),
-    ("vendredi", "friday"), ("samedi", "saturday"), ("dimanche", "sunday"),
-]
-# (unité, mots acceptés)
-_UNITS = [
-    ("hour", r"h|heures?|hours?"),
-    ("day", r"j|d|jours?|days?"),
-    ("week", r"w|sem|semaines?|weeks?"),
-    ("month", r"mois|months?"),
-]
-_REPEAT = re.compile(
-    r"(?:(?:tous les|toutes les|tout les|chaque|every|each)\s+)?(\d{1,3})?\s*("
-    + "|".join(words for _, words in _UNITS) + r")"
-)
-_NO_REPEAT = {"", "0", "non", "no", "off", "jamais", "never", "aucune", "none", "une fois", "once"}
+UNITS = ("hour", "day", "week", "month")
 
 
 # --- Lecture de ce que la personne écrit ----------------------------------------
 
-def parse_repeat(text: str) -> tuple[int, str]:
-    """ "non" -> (0, "day"), "2 semaines" / "toutes les 2 semaines" -> (2, "week"). Sinon ValueError."""
-    text = " ".join(text.lower().split())
-    if text in _NO_REPEAT:
+def parse_repeat(text: str, lang: str) -> tuple[int, str]:
+    """ "non" -> (0, "day"), "2 semaines" / "toutes les 2 semaines" -> (2, "week"). Sinon ValueError.
+
+    Les mots de toutes les langues sont acceptés ; ceux de lang sont prioritaires.
+    """
+    text = " ".join(normalize(text).split())
+    if text in ("", "0", *words(lang, "input.repeat.never")):
         return 0, "day"
-    match = _REPEAT.fullmatch(text)
+    units = word_map(lang, {f"input.repeat.{unit}": unit for unit in UNITS})
+    match = re.fullmatch(
+        rf"(?:(?:{any_of(words(lang, 'input.repeat.prefix'))})\s*)?(\d{{1,3}})?\s*({any_of(list(units))})"
+        rf"\s*(?:{any_of(words(lang, 'input.repeat.suffix'))})?",
+        text,
+    )
     if not match:
         raise ValueError(text)
     every = int(match.group(1) or 1)
     if every < 1:
         raise ValueError(text)
-    unit = next(unit for unit, words in _UNITS if re.fullmatch(words, match.group(2)))
-    return every, unit
+    return every, units[match.group(2)]
 
 
-def parse_start(day: str, hhmm: str, now: datetime.datetime) -> datetime.datetime:
+def _month_first(lang: str) -> bool:
+    """La langue écrit-elle le mois avant le jour (12/25) ? D'après son format de date."""
+    pattern = t(lang, "format.date_short")
+    return pattern.index("%m") < pattern.index("%d")
+
+
+def parse_start(day: str, hhmm: str, now: datetime.datetime, lang: str) -> datetime.datetime:
     """Jour et heure -> date à l'heure du serveur (now : maintenant, dans son fuseau).
 
-    Jour : "25/12", "25/12/2026", "2026-12-25", "aujourd'hui", "demain" ou un jour de la
-    semaine (le prochain). Vide : la prochaine fois qu'il est cette heure. ValueError si
-    ce n'est pas un jour, ou s'il est déjà passé.
+    Jour : "25/12", "25/12/2026" (ou "12/25" si la langue écrit le mois d'abord), "2026-12-25",
+    "aujourd'hui", "demain" ou un jour de la semaine (le prochain). Vide : la prochaine fois qu'il est
+    cette heure. ValueError si ce n'est pas un jour, ou s'il est déjà passé.
     """
     moment = datetime.time.fromisoformat(parse_time(hhmm))
-    text = day.strip().lower().replace("’", "'")
+    text = normalize(day).replace("’", "'")
     today, current = now.date(), now.replace(tzinfo=None)
 
     def at(date: datetime.date) -> datetime.datetime:
@@ -68,14 +67,19 @@ def parse_start(day: str, hhmm: str, now: datetime.datetime) -> datetime.datetim
     def days(count: int) -> datetime.date:
         return today + datetime.timedelta(days=count)
 
-    weekday = next((i for i, names in enumerate(WEEKDAYS) if text in names), None)
+    def date_of(year: str | int, first: str, second: str) -> datetime.date:
+        month, number = (first, second) if _month_first(lang) else (second, first)
+        return datetime.date(int(year), int(month), int(number))
+
+    weekday = word_map(lang, {f"input.weekday.{i + 1}": i for i in range(7)}).get(text)
     short = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})", text)
     full = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})", text)
-    if text in ("", "aujourd'hui", "today"):
+    year_first = re.fullmatch(r"(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})", text)
+    if text in ("", *words(lang, "input.today")):
         result = at(today)
         if not text and result <= current:
             result = at(days(1))
-    elif text in ("demain", "tomorrow"):
+    elif text in words(lang, "input.tomorrow"):
         result = at(days(1))
     elif weekday is not None:
         result = at(days((weekday - today.weekday()) % 7))
@@ -85,7 +89,7 @@ def parse_start(day: str, hhmm: str, now: datetime.datetime) -> datetime.datetim
         result = None
         for year in range(today.year, today.year + 9):  # 9 ans : 29/02 compris
             try:
-                candidate = at(datetime.date(year, int(short.group(2)), int(short.group(1))))
+                candidate = at(date_of(year, short.group(1), short.group(2)))
             except ValueError:
                 continue
             if candidate > current:
@@ -94,7 +98,9 @@ def parse_start(day: str, hhmm: str, now: datetime.datetime) -> datetime.datetim
         if result is None:
             raise ValueError(day)
     elif full:
-        result = at(datetime.date(int(full.group(3)), int(full.group(2)), int(full.group(1))))
+        result = at(date_of(full.group(3), full.group(1), full.group(2)))
+    elif year_first:
+        result = at(datetime.date(*map(int, year_first.groups())))
     else:
         result = at(datetime.date.fromisoformat(text))
     if result <= current:
@@ -103,18 +109,10 @@ def parse_start(day: str, hhmm: str, now: datetime.datetime) -> datetime.datetim
 
 
 def repeat_text(reminder: CustomReminder, lang: str) -> str:
-    """ "une seule fois", "toutes les 2 semaines"… """
-    n = reminder.every
-    if not n:
-        return tr(lang, "une seule fois", "once")
-    french = {
-        "hour": ("toutes les heures", f"toutes les {n} heures"),
-        "day": ("tous les jours", f"tous les {n} jours"),
-        "week": ("toutes les semaines", f"toutes les {n} semaines"),
-        "month": ("tous les mois", f"tous les {n} mois"),
-    }[reminder.unit][n > 1]
-    english = f"every {reminder.unit}" if n == 1 else f"every {n} {reminder.unit}s"
-    return tr(lang, french, english)
+    """ "une seule fois", "toutes les 2 semaines"… parse_repeat() sait relire ce texte."""
+    if not reminder.every:
+        return t(lang, "repeat.never")
+    return t(lang, f"repeat.{reminder.unit}", count=reminder.every)
 
 
 # --- Dates ----------------------------------------------------------------------

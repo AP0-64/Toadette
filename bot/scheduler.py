@@ -11,7 +11,7 @@ from .reminders import send_due_reminders
 from .settings import GuildSettings, all_settings
 from .sq import clean_sq, post_sq_polls, process_channel, todays_events
 from .state import channel_lock
-from .text import send_text
+from .text import reminder_text, send_text
 from .timeutil import is_due, zone
 from .war import post_war_polls, purge_channels, send_missing
 
@@ -78,7 +78,7 @@ async def run_due(
             await post_war_polls(settings)
         for reminder in war.reminders:
             if due(reminder.time):
-                await send_text(war.channel_id, reminder.text)
+                await send_text(war.channel_id, reminder_text(settings, reminder))
         if due(war.missing_time):
             await send_missing(settings)
 
@@ -92,7 +92,7 @@ async def run_due(
         if todays_events(settings):
             for ping in sq.pings:
                 if due(ping.time):
-                    await send_text(sq.channel_id, ping.text)
+                    await send_text(sq.channel_id, reminder_text(settings, ping))
 
 
 # --- Line-up de war -----------------------------------------------------------

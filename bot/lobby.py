@@ -4,9 +4,9 @@ from datetime import datetime
 
 import discord
 
+from .i18n import t
 from .settings import SQSettings
 from .state import Event, channel_lock, find_lobbies
-from .text import tr
 from .timeutil import format_duration
 
 
@@ -23,44 +23,31 @@ def squad_size(event: Event) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def lobby_text(event: Event, can_ids: list[int], sq: SQSettings) -> str:
-    """Message d'accueil du lobby, dans la langue du salon SQ."""
+def lobby_text(event: Event, can_ids: list[int], sq: SQSettings, language: str) -> str:
+    """Message d'accueil du lobby, dans la langue du serveur."""
     ts = event.timestamp
-    name = f"**{event.format_type} (ID: #{event.event_id})**"
-    delete_at = f"<t:{ts + sq.cleanup_after * 60}:t>"
-    after = format_duration(sq.cleanup_after)
     size = squad_size(event)
-
-    french = f"Vous avez voté **Can** pour {name} : l'event commence <t:{ts}:R> (<t:{ts}:t>).\n"
-    english = f"You voted **Can** for {name}: the event starts <t:{ts}:R> (<t:{ts}:t>).\n"
-    if sq.registration_url:
-        french += (
-            f"\nDiscutez ici pour former vos squads {f'de **{size}** ' if size else ''}"
-            f"puis inscrivez-les ici : {sq.registration_url}\n avec la commande "
-            "!c <@player2> <@player3>... (vous êtes le player 1)\n"
-            "Puis les autres membres de la squad doivent confirmer "
-            "leur participation avec la commande !c.\n"
-            "Un fil sera créé là-bas pour chaque squad inscrite.\n"
-        )
-        english += (
-            f"\nTalk here to form your squads {f'of **{size}** ' if size else ''}"
-            f"then register them here: {sq.registration_url}\n with the command "
-            "!c <@player2> <@player3>... (you are player 1)\n"
-            "Then the other squad members must confirm with the command !c.\n"
-            "A thread will be created there for each registered squad.\n"
-        )
+    # L'heure relative doit rester le premier <t:…:R> du message : state.py y relit l'heure de l'event
+    intro = t(
+        language, "lobby.intro",
+        event=f"**{event.format_type} (ID: #{event.event_id})**", when=f"<t:{ts}:R>", time=f"<t:{ts}:t>",
+    )
+    if not sq.registration_url:
+        squads = t(language, "lobby.talk")
+    elif size:
+        squads = t(language, "lobby.register_size", size=size, url=sq.registration_url)
     else:
-        french += "\nDiscutez ici pour former vos squads.\n"
-        english += "\nTalk here to form your squads.\n"
-    french += f"Ce fil sera automatiquement supprimé à {delete_at} ({after} après le début de l'event)."
-    english += f"This thread will be deleted automatically at {delete_at} ({after} after the event starts)."
-
+        squads = t(language, "lobby.register", url=sq.registration_url)
+    deleted = t(
+        language, "lobby.deleted_at",
+        time=f"<t:{ts + sq.cleanup_after * 60}:t>", after=format_duration(sq.cleanup_after, language),
+    )
     mentions = " ".join(f"<@{uid}>" for uid in can_ids)
-    return f"{mentions}\n" + tr(sq.language, french, english, sep="\n\n")
+    return f"{mentions}\n{intro}\n\n{squads}\n{deleted}"
 
 
 async def open_lobby(
-    event: Event, channel: discord.TextChannel, can_ids: list[int], sq: SQSettings
+    event: Event, channel: discord.TextChannel, can_ids: list[int], sq: SQSettings, language: str
 ) -> bool:
     """H-1 : crée un fil privé avec tous les 'Can'. Retourne True si le lobby est créé.
 
@@ -75,7 +62,7 @@ async def open_lobby(
             type=discord.ChannelType.private_thread,
             invitable=False,
             auto_archive_duration=1440,
-            reason=f"Lobby de l'event #{event.event_id}",
+            reason=t(language, "lobby.audit_reason", id=event.event_id),
         )
     except (discord.Forbidden, discord.HTTPException) as e:
         print(f"Impossible de créer le lobby : {e}")
@@ -87,7 +74,7 @@ async def open_lobby(
         except discord.HTTPException:
             pass
 
-    await lobby.send(lobby_text(event, can_ids, sq)[:2000])
+    await lobby.send(lobby_text(event, can_ids, sq, language)[:2000])
     return True
 
 
@@ -105,11 +92,7 @@ async def sync_lobby(
         try:
             if is_can:
                 await lobby.add_user(discord.Object(id=user_id))
-                await lobby.send(tr(
-                    language,
-                    f"<@{user_id}> a rejoint le lobby.",
-                    f"<@{user_id}> joined the lobby.",
-                ))
+                await lobby.send(t(language, "lobby.joined", user=f"<@{user_id}>"))
             else:
                 await lobby.remove_user(discord.Object(id=user_id))
         except discord.HTTPException:

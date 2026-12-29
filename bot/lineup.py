@@ -23,6 +23,7 @@ import discord
 
 from .client import client, text_channel
 from .settings import GuildSettings
+from .text import lineup_text
 from .timeutil import at_time, zone
 
 MENTION = re.compile(r"<@!?(\d+)>")
@@ -158,7 +159,7 @@ async def call_subs(
     chosen = random.sample(lineup.subs, min(len(absent), len(lineup.subs)))
     for sub in chosen:
         text = (
-            settings.lineup.text
+            lineup_text(settings)
             .replace("{sub}", f"<@{sub}>")
             .replace("{heure}", f"<t:{lineup.timestamp}:t>")
         )

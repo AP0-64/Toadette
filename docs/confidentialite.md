@@ -1,6 +1,6 @@
 # Politique de confidentialité de Toadette
 
-*Dernière mise à jour : 14 décembre 2026* · [English version below](#privacy-policy)
+*Dernière mise à jour : 29 décembre 2026* · [English version below](#privacy-policy)
 
 Toadette est un bot Discord développé et hébergé à titre personnel par **ap0_64**. Cette page explique quelles données il utilise, pourquoi, et comment les faire supprimer.
 
@@ -8,7 +8,7 @@ Toadette est un bot Discord développé et hébergé à titre personnel par **ap
 
 Pour chaque serveur, Toadette enregistre **les réglages choisis par ses administrateurs** :
 
-- l'identifiant du serveur et son fuseau horaire ;
+- l'identifiant du serveur, son fuseau horaire et sa langue ;
 - les identifiants des salons utilisés (SQ, war, drops, line-up, vocaux, nettoyage, messages d'allumage et d'arrêt, annonces de mise à jour) ;
 - les heures, durées, titres et textes des messages (rappels, appel des remplaçants, allumage et arrêt), qui peuvent contenir des mentions de rôles ;
 - les noms d'utilisateur Discord autorisés à poster le planning SQ ;
@@ -50,7 +50,7 @@ Voir aussi les [Conditions d'utilisation](conditions.md).
 
 # Privacy Policy
 
-*Last updated: December 14, 2026*
+*Last updated: December 29, 2026*
 
 Toadette is a Discord bot developed and hosted privately by **ap0_64**. This page explains what data it uses, why, and how to have it deleted.
 
@@ -58,7 +58,7 @@ Toadette is a Discord bot developed and hosted privately by **ap0_64**. This pag
 
 For each server, Toadette stores **the settings chosen by its administrators**:
 
-- the server ID and its time zone;
+- the server ID, its time zone and its language;
 - the IDs of the channels it uses (SQ, war, drops, line-up, voice channels, cleanup, start and stop messages, update announcements);
 - times, durations, titles and texts of messages (reminders, pings, substitute calls, start and stop), which may include role mentions;
 - the Discord usernames allowed to post the SQ schedule;

@@ -17,11 +17,12 @@ import time
 
 import discord
 
-from .client import client
+from .client import client, text_channel
 from .config import owner_channel_id
 from .config import status_messages_enabled as enabled
-from .settings import DB_PATH, all_settings
-from .text import send_text
+from .i18n import REFERENCE, t
+from .settings import DB_PATH, all_settings, get_settings
+from .text import guild_language, send_text, status_text
 from .updates import announce_update
 
 # Temps maximum pour envoyer les messages d'arrêt (docker stop tue au bout de 10 s)
@@ -85,7 +86,7 @@ def clear_heartbeat() -> None:
 async def announce(online: bool) -> None:
     """Prévient chaque serveur qui a choisi un salon d'état."""
     jobs = [
-        send_text(s.status.channel_id, s.status.online_text if online else s.status.offline_text)
+        send_text(s.status.channel_id, status_text(s, online))
         for s in all_settings()
         if s.status.channel_id is not None
     ]
@@ -97,13 +98,15 @@ async def announce(online: bool) -> None:
         print("Messages d'arrêt pas tous envoyés à temps")
 
 
-async def alert_owner(text: str) -> bool:
-    """Alerte dans le salon du propriétaire, avec un ping pour être notifié. True s'il n'y a plus rien à envoyer."""
+async def alert_owner(key: str, **values: str) -> bool:
+    """Alerte (clé de traduction) dans le salon du propriétaire, avec un ping pour être notifié. True s'il n'y a plus rien à envoyer."""
     channel_id = owner_channel_id()
     if channel_id is None:
         return True  # Pas de salon réglé : pas d'alerte
+    channel = await text_channel(channel_id)
+    language = guild_language(get_settings(channel.guild.id)) if channel else REFERENCE
     ping = f"<@{_owner_id}> " if _owner_id else ""
-    return await send_text(channel_id, f"{ping}{text}")
+    return await send_text(channel_id, f"{ping}{t(language, key, **values)}")
 
 
 async def _find_owner() -> None:
@@ -126,10 +129,7 @@ async def on_startup() -> None:
     await _find_owner()
     if _crashed_at is not None:
         last = int(_crashed_at)
-        await alert_owner(
-            "🚨 **Toadette s'est arrêté brutalement** (crash, kill -9, coupure de courant ou NAS "
-            f"planté) et vient de redémarrer.\nDernier signe de vie : <t:{last}:F> (<t:{last}:R>)."
-        )
+        await alert_owner("owner.restarted", time=f"<t:{last}:F>", ago=f"<t:{last}:R>")
         await announce(online=False)
     await announce(online=True)
     await announce_update()
@@ -154,7 +154,7 @@ async def on_crash(error: BaseException) -> None:
     detail = f"{type(error).__name__}: {error}"[:1500]
     try:
         sent = await asyncio.wait_for(
-            alert_owner(f"🚨 **Toadette a planté et s'arrête.**\n```\n{detail}\n```"),
+            alert_owner("owner.crashed", detail=detail),
             timeout=OFFLINE_TIMEOUT,
         )
         await asyncio.wait_for(announce(online=False), timeout=OFFLINE_TIMEOUT)

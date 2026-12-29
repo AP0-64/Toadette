@@ -34,18 +34,19 @@ La base garde aussi les votes des sondages (table `war_votes`, pour les wars et 
 
 ## Commandes
 
-Toutes répondent en privé (seul celui qui tape la commande voit la réponse), dans la langue de son Discord (français ou anglais).
+Toutes répondent en privé (seul celui qui tape la commande voit la réponse), dans la langue de son Discord. Les noms des commandes aussi sont traduits : ceux de ce README sont les noms français (voir [Langues](#langues)).
 `/toadette help` est ouvert à tous. `/toadette config` et les commandes de réglage sont réservées aux membres qui ont **Gérer le serveur** (vérifié par le bot). Un serveur peut aussi cacher `/toadette` entièrement à certains rôles dans *Paramètres du serveur → Intégrations → Toadette*.
 
 | Commande | Rôle |
 | --- | --- |
 | `/toadette help [sujet]` | Aide détaillée pour tout le monde, une page par partie choisie dans un menu : Accueil, SQ, War, Rappels, Nettoyage, Réglages et astuces. La line-up s'ouvre depuis la page War (bouton 📋 Line-up). `sujet` ouvre directement une page |
 | `/toadette config` | Panneau : un accueil avec l'état de chaque section (Général, SQ, War, Rappels, Nettoyage), une page par section et une sous-page par thème. La line-up est dans War. Il se ferme après 14 min sans clic |
+| `/toadette langue` | Langue des messages publics et automatiques du serveur (autocomplétion). `Automatique` : la langue du serveur dans Discord |
 | `/toadette general fuseau` | Fuseau horaire du serveur (autocomplétion). Toutes les heures du serveur sont dans ce fuseau |
 | `/toadette general statut [salon] [allumage] [arret]` | Salon où le bot écrit quand il s'allume et quand il s'éteint (sans salon : aucun message), et les textes |
-| `/toadette general mises-a-jour [salon] [langue]` | Salon et langue des annonces de mise à jour (sans salon : aucune annonce) |
-| `/toadette sq salon` `langue` `auteurs` `inscription` `heure-nettoyage` `heure-sondages` `delais` `rappel-ajouter` `rappel-retirer` `categories` `dropped` `dropped-salon` `bouton-copier` | Réglages SQ |
-| `/toadette war salon` `langue` `titre` `horaires` `heure-sondages` `rappel-ajouter` `rappel-retirer` `manquants` `categories` `dropped` `dropped-salon` `bouton-copier` | Réglages war |
+| `/toadette general mises-a-jour [salon]` | Salon des annonces de mise à jour (sans salon : aucune annonce) |
+| `/toadette sq salon` `auteurs` `inscription` `heure-nettoyage` `heure-sondages` `delais` `rappel-ajouter` `rappel-retirer` `categories` `dropped` `dropped-salon` `bouton-copier` | Réglages SQ |
+| `/toadette war salon` `titre` `horaires` `heure-sondages` `rappel-ajouter` `rappel-retirer` `manquants` `categories` `dropped` `dropped-salon` `bouton-copier` | Réglages war |
 | `/toadette war lineup-salon` `lineup-vocaux` `lineup-reglages` | Line-up de war : subs pingés quand un joueur n'est pas en vocal |
 | `/toadette rappel ajouter` `retirer` `liste` | Rappels libres : un message à une date, répété ou non |
 | `/toadette nettoyage ajouter` `retirer` `heure` | Salons vidés chaque jour |
@@ -73,8 +74,6 @@ Toutes répondent en privé (seul celui qui tape la commande voit la réponse), 
 
 5. **Rappels** (`/toadette sq rappel-ajouter`) : messages envoyés chaque jour à heure fixe dans le salon SQ, seulement s'il reste une SQ à venir avant les prochains sondages.
 
-La langue réglée (`/toadette sq langue` : français, anglais ou les deux) est celle des lobbies et du bouton Copier.
-
 Le bot relit le salon chaque minute (dernier planning, sondages `… (ID: #12)`, lobbies retrouvés par leur nom). Au démarrage, ou quand un réglage SQ change, il poste les sondages du jour qui manquent.
 
 ## Wars
@@ -85,7 +84,7 @@ Le bot relit le salon chaque minute (dernier planning, sondages `… (ID: #12)`,
   Si le staff a choisi un **salon des drops** (`/toadette war dropped-salon`, ou `/toadette config` → War → ✖️ Drops), une popup demande d'abord la raison, dans la langue du Discord du joueur. La raison est obligatoire (vide ou espaces : refusée) et le drop n'est fait qu'une fois la popup validée : la fermer ne change rien. Le salon des drops reçoit alors qui drop, la war, l'heure du drop (et combien de temps avant la war), la raison et un lien vers le sondage, sans pinger personne. Si le joueur change ensuite d'avis, ce salon reçoit aussi « ✖️ Dropped → ✅ Can » (ou ❕ / ❔) avec l'heure, en vert pour ✅, blanc pour ❕ et noir pour ❔ : seul ce premier changement après le drop est signalé. Sans salon des drops, le drop est fait directement, sans raison ni message au staff.
 - **Catégories** (`/toadette war categories`) : ❕ Can sub et ✖️ Dropped s'activent ou se désactivent, séparément des SQ. Les joueurs déjà dans une catégorie désactivée y restent affichés.
 - **Bouton Copier** : il envoie à celui qui clique la liste des noms (tous, puis par réponse), facile à copier. Désactivable (`/toadette war bouton-copier`) : il disparaît aussi des sondages déjà postés.
-  La langue réglée (`/toadette war langue`) est celle du bouton Copier et de ses messages. Les rappels sont envoyés tels qu'ils sont écrits.
+  Sa réponse est dans la langue de celui qui clique. Les rappels sont envoyés tels qu'ils sont écrits.
 - **Rappels** (`/toadette war rappel-ajouter`) : messages envoyés chaque jour à heure fixe.
 - **Joueurs manquants** (17h par défaut) : une ligne `21:00 : +x` par war à qui il manque 1 à 3 joueurs pour être 6 (valeurs par défaut, seuls les ✅ comptent), dans le message réglé (`{manquants}` = la liste). Si aucune war n'a de ligne, rien n'est envoyé.
 
@@ -122,6 +121,32 @@ SUB @G @H
 
 Chaque jour à l'heure réglée (23h30 par défaut), les salons choisis sont vidés (messages épinglés conservés).
 
+## Langues
+
+Français, anglais, espagnol et japonais pour l'instant.
+
+| Message | Langue |
+| --- | --- |
+| Réponse privée, formulaire, noms des commandes | Celle du Discord de la personne |
+| Sondage, lobby, message automatique, message au staff | Celle du serveur : `/toadette langue`, sinon celle du serveur dans Discord, sinon anglais |
+
+- Discord ne laisse choisir la langue d'un serveur qu'aux serveurs « Communauté ». Ailleurs, elle vaut en général anglais : utiliser `/toadette langue`.
+- Une variante absente prend la langue la plus proche (`es-419` → `es-ES`, `en-GB` → `en`), sinon l'anglais.
+- Les textes écrits par le serveur (rappels, titres, messages personnalisés) ne sont jamais traduits. Un message par défaut jamais modifié suit la langue du serveur.
+- Les réglages d'avant cette fonction sont convertis tout seuls : la langue du serveur est celle des wars, sinon des SQ, sinon des mises à jour (« Français + English » devient français).
+
+### Ajouter une langue
+
+1. Copier `bot/locales/en.json` sous le code de la langue chez Discord ([liste](https://docs.discord.com/developers/reference#locales)) : `de.json`, `pt-BR.json`…
+2. Traduire les valeurs, jamais les clés ni ce qui est entre accolades (`{time}`, `{cmd:sq.channel}`, `{@page.war}`…).
+   - `cmd.*.name` et `opt.*` : noms des commandes, en minuscules, sans espace, 32 caractères au plus.
+   - Pluriels : les formes de la langue (`one`, `few`, `many`, `other`…).
+   - `input.*` : mots acceptés à la saisie (« demain », « lundi », « h »…). Ceux de toutes les langues restent acceptés.
+3. Lancer `python -m unittest` : clés, variables, pluriels et limites de Discord sont vérifiés.
+4. Redémarrer le bot. Aucun code à modifier.
+
+S'il manque une clé, le texte anglais est affiché et un avertissement est écrit dans les logs. Aucune traduction n'est demandée à un service extérieur.
+
 ## Allumage et arrêt
 
 Chaque serveur peut choisir un salon (`/toadette general statut` ou `/toadette config` → Général) où Toadette écrit :
@@ -145,7 +170,7 @@ L'alerte est envoyée dans le salon `TOADETTE_OWNER_CHANNEL` (dans `.env`) et pi
 
 ## Annonces de mise à jour
 
-Chaque serveur peut choisir un salon et une langue (`/toadette general mises-a-jour` ou `/toadette config` → Général) pour être prévenu des mises à jour :
+Chaque serveur peut choisir un salon (`/toadette general mises-a-jour` ou `/toadette config` → Général) pour être prévenu des mises à jour :
 
 ```txt
 🆕 Toadette a été mis à jour !
@@ -155,14 +180,14 @@ Détails : /toadette help
 
 - **Dès qu'un serveur choisit son salon**, Toadette y poste les nouveautés de la dernière version.
 - **Ensuite, à chaque mise à jour**, il y poste les nouveautés. Le bot repère seul qu'il a été mis à jour : au démarrage, il compare une empreinte de son code (`bot/*.py`) à celle qu'il a annoncée à chaque serveur (gardée dans les réglages du serveur).
-- Les nouveautés viennent de [bot/changelog.py](bot/changelog.py). **À chaque mise à jour, ajouter une entrée en haut de `CHANGELOG`** (identifiant unique, texte français et anglais) avant de déployer. Seules les entrées que le serveur n'a pas encore reçues sont envoyées (3 au plus). Sans nouvelle entrée, le message dit « Corrections et améliorations. »
+- Les nouveautés viennent de [bot/changelog.py](bot/changelog.py). **À chaque mise à jour, ajouter un identifiant unique en haut de `CHANGELOG`**, et ses textes sous la clé `changelog.<identifiant>` dans chaque fichier de [bot/locales/](bot/locales/), avant de déployer. Seules les entrées que le serveur n'a pas encore reçues sont envoyées (3 au plus). Sans nouvelle entrée, le message dit « Corrections et améliorations. »
 - Comme les messages d'allumage, rien n'est annoncé sans `TOADETTE_STATUS_MESSAGES=1`, donc seulement depuis le Docker du NAS.
 
 ## Ajout sur un serveur
 
 Quand le bot est ajouté sur un serveur :
 
-- la personne qui l'a ajouté reçoit en privé un message de présentation (français et anglais) qui l'invite à taper `/toadette config` ;
+- la personne qui l'a ajouté reçoit en privé un message de présentation (dans la langue du serveur) qui l'invite à taper `/toadette config` ;
 - le salon `TOADETTE_OWNER_CHANNEL` (dans `.env`) reçoit « X a ajouté Toadette sur le serveur Y ».
 
 ## Permissions Discord
@@ -196,7 +221,10 @@ Quand le bot est ajouté sur un serveur :
 | [bot/help.py](bot/help.py) | Pages de `/toadette help` et leur menu |
 | [bot/status.py](bot/status.py) | Messages d'allumage et d'arrêt, signe de vie, alertes de plantage |
 | [bot/updates.py](bot/updates.py) | Détection des mises à jour et annonce |
-| [bot/changelog.py](bot/changelog.py) | Journal des nouveautés annoncées |
+| [bot/changelog.py](bot/changelog.py) | Liste des nouveautés annoncées (leurs textes sont dans bot/locales) |
+| [bot/i18n.py](bot/i18n.py) | Traductions : langues disponibles, pluriels, noms des commandes |
+| [bot/locales/](bot/locales/) | Un fichier de textes par langue |
+| [tests/](tests/) | Tests : `python -m unittest` |
 | [bot/panel.py](bot/panel.py) | Panneau `/toadette config` : pages et navigation (composants « V2 » de Discord). Les commandes de réglage répondent aussi avec la page concernée |
 | [bot/forms.py](bot/forms.py) | Formulaires du panneau : champs, vérification, modification des réglages |
 | [bot/client.py](bot/client.py) | Client Discord et arbre des commandes partagés, accès aux salons |
@@ -208,7 +236,7 @@ Quand le bot est ajouté sur un serveur :
 | [bot/scheduler.py](bot/scheduler.py) | Boucles de fond : SQ chaque minute, messages programmés de chaque serveur, line-up toutes les 30 s |
 | [bot/war.py](bot/war.py) | Wars : sondages du jour, joueurs manquants, nettoyage des salons |
 | [bot/lineup.py](bot/lineup.py) | Line-up : lecture des lignes LU / SUB, vérification du vocal, ping des subs |
-| [bot/text.py](bot/text.py) | Langues, mentions de rôles, envoi des messages réglés par les serveurs |
+| [bot/text.py](bot/text.py) | Choix de la langue, messages par défaut, mentions de rôles, envoi des messages réglés par les serveurs |
 | [bot/timeutil.py](bot/timeutil.py) | Heures, durées et fuseaux horaires |
 | [bot/events.py](bot/events.py) | Handlers Discord (démarrage et boutons persistants, ajout sur un serveur, planning) |
 

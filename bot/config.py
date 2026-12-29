@@ -16,16 +16,16 @@ WAR_COLOR = 0xE74C3C
 
 # --- Sondages (war et SQ) -----------------------------------------------------
 POLL_OPTIONS = [
-    ("✅", "Can"),
-    ("❕", "Can sub"),
-    ("❔", "Not sure"),
-    ("❌", "Can't"),
-]
+    ("✅", "vote.can"),
+    ("❕", "vote.sub"),
+    ("❔", "vote.maybe"),
+    ("❌", "vote.cant"),
+]  # (emoji, clé du nom dans les fichiers de langue)
 CAN_EMOJI = "✅"  # Seuls les Can comptent dans les joueurs manquants et vont dans le lobby
 SUB_EMOJI = "❕"
 CANT_EMOJI = "❌"
 AVAILABLE_EMOJIS = (CAN_EMOJI, SUB_EMOJI)  # Comptent comme dispo (pour les Dropped)
-DROPPED = ("✖️", "Dropped")  # Pas un bouton : attribué par le bot
+DROPPED = ("✖️", "vote.dropped")  # Pas un bouton : attribué par le bot
 
 
 def status_messages_enabled() -> bool:

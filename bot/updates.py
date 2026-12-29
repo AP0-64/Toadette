@@ -21,11 +21,11 @@ import discord
 from .changelog import CHANGELOG
 from .client import text_channel
 from .config import status_messages_enabled
+from .i18n import lines, t
 from .settings import GuildSettings, all_settings, save_settings
-from .text import tr
+from .text import guild_language
 
 CODE_DIR = Path(__file__).parent
-Entries = list[tuple[str, list[str], list[str]]]
 
 
 @cache
@@ -38,7 +38,7 @@ def code_fingerprint() -> str:
     return digest.hexdigest()[:16]
 
 
-def new_entries(last_announced: str | None) -> Entries:
+def new_entries(last_announced: str | None) -> list[str]:
     """Entrées du journal plus récentes que la dernière annoncée (3 au plus).
 
     Si le serveur n'a encore rien reçu, seule la dernière entrée est envoyée.
@@ -47,26 +47,20 @@ def new_entries(last_announced: str | None) -> Entries:
         return CHANGELOG[:1]
     entries = []
     for entry in CHANGELOG:
-        if entry[0] == last_announced:
+        if entry == last_announced:
             break
         entries.append(entry)
     return entries[:3]
 
 
-def update_message(language: str, entries: Entries) -> str:
-    """Texte de l'annonce, dans la langue du serveur ("fr", "en" ou "fr_en")."""
-
-    def one(lang: str) -> str:
-        title = tr(lang, "🆕 **Toadette a été mis à jour !**", "🆕 **Toadette has been updated!**")
-        notes = [f"• {line}" for _, french, english in entries for line in (french if lang == "fr" else english)]
-        if not notes:
-            notes = [tr(lang, "Corrections et améliorations.", "Fixes and improvements.")]
-        footer = tr(lang, "Détails : `/toadette help`", "Details: `/toadette help`")
-        return "\n".join([title, *notes, footer])
-
-    if language == "fr_en":
-        return f"{one('fr')}\n\n{one('en')}"
-    return one(language if language in ("fr", "en") else "fr")
+def update_message(language: str, entries: list[str]) -> str:
+    """Texte de l'annonce, dans la langue du serveur."""
+    notes = [line for entry in entries for line in lines(language, f"changelog.{entry}")]
+    if not notes:
+        notes = [t(language, "update.generic")]
+    return "\n".join([
+        t(language, "update.title"), *(f"• {note}" for note in notes), t(language, "update.footer"),
+    ])
 
 
 async def announce_to(settings: GuildSettings) -> None:
@@ -80,14 +74,14 @@ async def announce_to(settings: GuildSettings) -> None:
         return
     try:
         await channel.send(
-            update_message(updates.language, new_entries(updates.seen_changelog))[:2000],
+            update_message(guild_language(settings), new_entries(updates.seen_changelog))[:2000],
             allowed_mentions=discord.AllowedMentions.none(),
         )
     except discord.HTTPException as e:
         print(f"Impossible d'annoncer la mise à jour ({updates.channel_id}) : {e}")
         return  # Réessayé au prochain démarrage ou changement de salon
     updates.seen = fingerprint
-    updates.seen_changelog = CHANGELOG[0][0] if CHANGELOG else None
+    updates.seen_changelog = CHANGELOG[0] if CHANGELOG else None
     save_settings(settings)
 
 
