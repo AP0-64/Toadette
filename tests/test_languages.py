@@ -227,7 +227,8 @@ class SlashCommands(unittest.IsolatedAsyncioTestCase):
 
     async def test_autocomplete(self) -> None:
         find = commands.language_autocomplete
-        self.assertEqual([c.value for c in await find(interaction("fr"), "japon")], ["ja"])
+        found = await find(interaction("fr"), "japon")
+        self.assertEqual([(c.name, c.value) for c in found], [("日本語", "ja")])
         everything = await find(interaction("ja"), "")
         self.assertEqual(everything[0].value, "auto")
         many = {f"x{i}": LOCALES["en"] for i in range(40)}

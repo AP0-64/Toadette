@@ -19,7 +19,7 @@ from . import forms
 from .client import client
 from .config import TOADETTE_COLOR
 from .forms import TEXT_CHANNELS
-from .i18n import language_label, languages, resolve, t
+from .i18n import language_name, languages, resolve, t
 from .reminders import MAX_REMINDERS, repeat_text
 from .settings import (
     CustomReminder,
@@ -399,15 +399,15 @@ class ConfigPanel(ui.LayoutView):
 
     def language_state(self) -> str:
         """Langue du serveur : choisie, ou automatique (celle de Discord)."""
-        label = language_label(guild_language(self.settings), self.lang)
+        label = language_name(guild_language(self.settings))
         return label if self.settings.language else self.t("panel.language.auto", language=label)
 
     def page_language(self) -> list[ui.Button]:
         """Langue des messages publics. 25 choix par menu : plusieurs pages s'il y a plus de langues."""
         self.intro(self.t("panel.language.intro"))
-        automatic = language_label(discord_language(self.guild.id), self.lang)
+        automatic = language_name(discord_language(self.guild.id))
         choices = [("auto", self.t("panel.language.auto", language=automatic))]
-        choices += [(code, language_label(code, self.lang)) for code in languages()]
+        choices += [(code, language_name(code)) for code in languages()]
         last = (len(choices) - 1) // MENU_SIZE
         self.list_page = min(self.list_page, last)
         chosen = resolve(self.settings.language) if self.settings.language else "auto"

@@ -166,10 +166,10 @@ async def language_command(interaction: discord.Interaction, language: str) -> N
     chosen = next((code for code in languages() if typed in (code.lower(), language_name(code).lower())), None)
     if chosen is None and typed != AUTO:
         raise Refused("error.language", value=language)
-    settings, lang = settings_of(interaction), ui_language(interaction)
+    settings = settings_of(interaction)
     settings.language = chosen
     await done(
-        interaction, settings, "language", "done.language", language=language_label(guild_language(settings), lang)
+        interaction, settings, "language", "done.language", language=language_name(guild_language(settings))
     )
 
 
@@ -180,13 +180,14 @@ async def language_autocomplete(
     """Langues disponibles : cherchées par code, par nom, ou par nom dans la langue de la personne."""
     lang = ui_language(interaction)
     assert interaction.guild_id is not None
-    automatic = language_label(discord_language(interaction.guild_id), lang)
-    found = [(AUTO, t(lang, "panel.language.auto", language=automatic))]
-    found += [(code, language_label(code, lang)) for code in languages()]
+    automatic = t(lang, "panel.language.auto", language=language_name(discord_language(interaction.guild_id)))
+    # (code, nom affiché, texte où chercher) : « japonais » trouve 日本語
+    found = [(AUTO, automatic, automatic)]
+    found += [(code, language_name(code), language_label(code, lang)) for code in languages()]
     current = current.strip().lower()
     return [
         app_commands.Choice(name=label[:100], value=code)
-        for code, label in found if current in label.lower() or current in code.lower()
+        for code, label, search in found if current in search.lower() or current in code.lower()
     ][:25]
 
 

@@ -101,7 +101,7 @@ def language_name(lang: str) -> str:
 
 
 def language_label(lang: str, reader: str) -> str:
-    """Nom de la langue, suivi de sa traduction pour la personne : « 日本語 (japonais) »."""
+    """Nom de la langue, suivi de sa traduction pour la personne : « 日本語 (japonais) » (pour la recherche)."""
     own = language_name(lang)
     translated = babel_locale(lang).get_display_name(babel_locale(reader)) or own
     return own if translated.casefold().startswith(own.casefold()) else f"{own} ({translated})"
