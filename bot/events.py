@@ -5,6 +5,7 @@ from . import commands  # noqa: F401  # pylint: disable=unused-import  (enregist
 from .client import client, text_channel, tree
 from .config import owner_channel_id
 from .i18n import CommandTranslator, language_name, t
+from .owner import register_owner_commands
 from .polls import PollButtons
 from .scheduler import start_loops
 from .settings import all_settings, get_settings
@@ -33,6 +34,7 @@ async def on_ready() -> None:
         await tree.sync()
     except discord.HTTPException as e:
         print(f"Impossible d'enregistrer les commandes : {e}")
+    await register_owner_commands()
     # Sondages manqués pendant que le bot était éteint, et boutons des sondages déjà postés remis à jour
     for settings in all_settings():
         await post_war_polls(settings)

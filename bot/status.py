@@ -109,24 +109,24 @@ async def alert_owner(key: str, **values: str) -> bool:
     return await send_text(channel_id, f"{ping}{t(language, key, **values)}")
 
 
-async def _find_owner() -> None:
-    """Propriétaire du bot (ou de l'équipe qui le possède), pour le pinger dans les alertes."""
-    global _owner_id  # pylint: disable=global-statement
+async def fetch_owner_id() -> int | None:
+    """Propriétaire du bot (ou de l'équipe qui le possède), demandé à Discord. None s'il est inconnu."""
     try:
         info = await client.application_info()
     except discord.HTTPException:
-        return
-    owner = info.team.owner if info.team and info.team.owner else info.owner
-    _owner_id = owner.id if owner else None
+        return None
+    owner = info.team.owner if info.team else info.owner
+    return owner.id if owner else None
 
 
 # --- Démarrage et arrêts ------------------------------------------------------
 
 async def on_startup() -> None:
     """Au premier on_ready : après un arrêt brutal, alerte et messages d'arrêt en retard."""
+    global _owner_id  # pylint: disable=global-statement
     if not enabled():
         return
-    await _find_owner()
+    _owner_id = await fetch_owner_id()
     if _crashed_at is not None:
         last = int(_crashed_at)
         await alert_owner("owner.restarted", time=f"<t:{last}:F>", ago=f"<t:{last}:R>")

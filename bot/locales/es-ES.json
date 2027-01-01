@@ -594,5 +594,11 @@
   "help.setup.messages.name": "Mensajes",
   "help.setup.messages": "• `@Nombre del rol` se convierte en una mención real.\n• En un comando, `\\n` hace un salto de línea.",
   "help.setup.off.name": "Desactivarlo todo",
-  "help.setup.off": "SQ, wars o line-up: `{cmd:sq.channel}`, `{cmd:war.channel}` o `{cmd:war.lineup_channel}` sin canal, o el botón rojo del panel.\nLobbies: `{cmd:sq.timings} {opt:lobby}:0`. Vaciado del canal de SQ: `{cmd:sq.clean_time} off`. Jugadores que faltan: `{cmd:war.missing} {opt:time}:off`. Limpieza: `{cmd:purge.time} off`. Botón Copiar, {@vote.sub}, {@vote.dropped}: botones verdes / grises de la página Encuestas del panel."
+  "help.setup.off": "SQ, wars o line-up: `{cmd:sq.channel}`, `{cmd:war.channel}` o `{cmd:war.lineup_channel}` sin canal, o el botón rojo del panel.\nLobbies: `{cmd:sq.timings} {opt:lobby}:0`. Vaciado del canal de SQ: `{cmd:sq.clean_time} off`. Jugadores que faltan: `{cmd:war.missing} {opt:time}:off`. Limpieza: `{cmd:purge.time} off`. Botón Copiar, {@vote.sub}, {@vote.dropped}: botones verdes / grises de la página Encuestas del panel.",
+  "cmd.servers.name": "servidores",
+  "cmd.servers.desc": "Servidores donde está el bot (solo propietario)",
+  "error.owner": "Este comando está reservado al propietario del bot.",
+  "servers.title": {"one": "En {count} servidor", "other": "En {count} servidores"},
+  "servers.members": {"one": "{count} miembro", "other": "{count} miembros"},
+  "servers.joined": "añadido el {date}"
 }

@@ -594,5 +594,11 @@
   "help.setup.messages.name": "Messages",
   "help.setup.messages": "• `@Role name` becomes a real mention.\n• In a command, `\\n` makes a line break.",
   "help.setup.off.name": "Turning things off",
-  "help.setup.off": "SQ, wars or line-up: `{cmd:sq.channel}`, `{cmd:war.channel}` or `{cmd:war.lineup_channel}` with no channel, or the panel's red button.\nLobbies: `{cmd:sq.timings} {opt:lobby}:0`. SQ channel emptying: `{cmd:sq.clean_time} off`. Missing players: `{cmd:war.missing} {opt:time}:off`. Cleanup: `{cmd:purge.time} off`. Copy button, {@vote.sub}, {@vote.dropped}: the green / grey buttons on the panel's Polls page."
+  "help.setup.off": "SQ, wars or line-up: `{cmd:sq.channel}`, `{cmd:war.channel}` or `{cmd:war.lineup_channel}` with no channel, or the panel's red button.\nLobbies: `{cmd:sq.timings} {opt:lobby}:0`. SQ channel emptying: `{cmd:sq.clean_time} off`. Missing players: `{cmd:war.missing} {opt:time}:off`. Cleanup: `{cmd:purge.time} off`. Copy button, {@vote.sub}, {@vote.dropped}: the green / grey buttons on the panel's Polls page.",
+  "cmd.servers.name": "servers",
+  "cmd.servers.desc": "Servers the bot is in (owner only)",
+  "error.owner": "Only the bot's owner can use this command.",
+  "servers.title": {"one": "In {count} server", "other": "In {count} servers"},
+  "servers.members": {"one": "{count} member", "other": "{count} members"},
+  "servers.joined": "added on {date}"
 }

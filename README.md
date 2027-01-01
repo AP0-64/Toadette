@@ -50,6 +50,7 @@ Toutes répondent en privé (seul celui qui tape la commande voit la réponse), 
 | `/toadette war lineup-salon` `lineup-vocaux` `lineup-reglages` | Line-up de war : subs pingés quand un joueur n'est pas en vocal |
 | `/toadette rappel ajouter` `retirer` `liste` | Rappels libres : un message à une date, répété ou non |
 | `/toadette nettoyage ajouter` `retirer` `heure` | Salons vidés chaque jour |
+| `/serveurs` | Liste des serveurs du bot. Seulement pour son propriétaire, et seulement sur le serveur du salon `TOADETTE_OWNER_CHANNEL` |
 
 - Heures : `20`, `20h30`, `23:35`. Durées : `24h`, `1h30`, `90m`. `off` comme heure désactive.
 - Dans un message : `@Rôle` devient une vraie mention, `\n` un retour à la ligne (commandes).
@@ -218,6 +219,7 @@ Quand le bot est ajouté sur un serveur :
 | [bot/config.py](bot/config.py) | Constantes communes à tous les serveurs |
 | [bot/settings.py](bot/settings.py) | Base SQLite : réglages de chaque serveur, tables des votes et du planning SQ |
 | [bot/commands.py](bot/commands.py) | Commandes slash, toutes sous `/toadette` |
+| [bot/owner.py](bot/owner.py) | `/serveurs`, réservée au propriétaire du bot |
 | [bot/help.py](bot/help.py) | Pages de `/toadette help` et leur menu |
 | [bot/status.py](bot/status.py) | Messages d'allumage et d'arrêt, signe de vie, alertes de plantage |
 | [bot/updates.py](bot/updates.py) | Détection des mises à jour et annonce |

@@ -594,5 +594,11 @@
   "help.setup.messages.name": "メッセージ",
   "help.setup.messages": "• `@ロール名` は実際のメンションになります。\n• コマンドでは `\\n` で改行できます。",
   "help.setup.off.name": "オフにする方法",
-  "help.setup.off": "SQ・交流戦・ラインナップ：チャンネルなしの `{cmd:sq.channel}`、`{cmd:war.channel}`、`{cmd:war.lineup_channel}`、またはパネルの赤いボタン。\nロビー：`{cmd:sq.timings} {opt:lobby}:0`。SQチャンネルのクリーンアップ：`{cmd:sq.clean_time} off`。不足人数：`{cmd:war.missing} {opt:time}:off`。クリーンアップ：`{cmd:purge.time} off`。コピーボタン、{@vote.sub}、{@vote.dropped}：パネルの投票ページの緑／灰色のボタン。"
+  "help.setup.off": "SQ・交流戦・ラインナップ：チャンネルなしの `{cmd:sq.channel}`、`{cmd:war.channel}`、`{cmd:war.lineup_channel}`、またはパネルの赤いボタン。\nロビー：`{cmd:sq.timings} {opt:lobby}:0`。SQチャンネルのクリーンアップ：`{cmd:sq.clean_time} off`。不足人数：`{cmd:war.missing} {opt:time}:off`。クリーンアップ：`{cmd:purge.time} off`。コピーボタン、{@vote.sub}、{@vote.dropped}：パネルの投票ページの緑／灰色のボタン。",
+  "cmd.servers.name": "サーバー一覧",
+  "cmd.servers.desc": "ボットが参加しているサーバー（所有者専用）",
+  "error.owner": "このコマンドはボットの所有者専用です。",
+  "servers.title": {"other": "{count}個のサーバーに参加中"},
+  "servers.members": {"other": "メンバー{count}人"},
+  "servers.joined": "追加日：{date}"
 }
