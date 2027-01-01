@@ -58,6 +58,7 @@
   "vote.dropped": "Dropped",
 
   "poll.copy": "Copiar",
+  "poll.copy_all": "Copiar todo",
   "poll.copy_off": "El botón Copiar está desactivado.",
   "poll.no_answer": "Nadie ha respondido todavía.",
   "poll.everyone": "Todos ({count})",
@@ -557,7 +558,7 @@
   "help.war.votes.name": "Votos y {@vote.dropped}",
   "help.war.votes": "Se vota con los **botones** bajo la encuesta: ✅ {@vote.can} / ❕ {@vote.sub} / ❔ {@vote.maybe} / ❌ {@vote.cant}. Un voto por persona, que se puede cambiar pero no retirar.\n**Drop**: un ✅ o ❕ que pulsa ❌ **menos de 2h** antes de la war (por defecto) pasa a **✖️ {@vote.dropped}**. Si el staff eligió un canal de drops, una **ventana pregunta antes por qué**: el motivo es obligatorio y el drop solo se hace al confirmar la ventana (cerrarla no cambia nada). El staff recibe en su canal quién, qué war, cuándo y por qué. Un {@vote.dropped} que vuelve a votar ✅, ❕ o ❔ deja de serlo, y también se avisa al staff.\n**❕ {@vote.sub}** y **✖️ {@vote.dropped}** se pueden desactivar (por separado de las SQ).",
   "help.war.copy.name": "Botón Copiar",
-  "help.war.copy": "Bajo cada encuesta. Envía a quien lo pulsa (solo esa persona lo ve) los nombres en texto simple: todos y luego una lista por respuesta. Se puede desactivar: también desaparece de las encuestas ya publicadas.",
+  "help.war.copy": "Junto a cada respuesta, y **Copiar todo** al final de la encuesta. Envía a quien lo pulsa (solo esa persona lo ve) los nombres en texto simple, en un solo mensaje. Se puede desactivar: también desaparece de las encuestas ya publicadas.",
   "help.war.reminders.name": "Recordatorios y jugadores que faltan",
   "help.war.reminders": "**Recordatorios**: mensajes enviados cada día a una hora fija en el canal de wars, tal como están escritos (las menciones de roles notifican).\n**Jugadores que faltan**: a las **17h** (por defecto), una línea `21:00 : +2` por cada war a la que le faltan **de 1 a 3** jugadores para ser **6**. Solo cuentan los ✅ (no los ❕). Se envía el mensaje configurado con `{manquants}` sustituido por esas líneas. Si no hay ninguna war así, no se envía nada.",
   "help.war.commands": "`{cmd:war.channel} [{opt:channel}]`: canal de wars. Sin canal: wars desactivadas.\n`{cmd:war.title} {opt:title}:`: título de las encuestas.\n`{cmd:war.times} {opt:times}:`: ej. `20 21 22 23` o `20h30 21h30`.\n`{cmd:war.polls_time} {opt:time}:`: hora de publicación (ej. `23:35`).\n`{cmd:war.reminder_add} {opt:time} {opt:text}` / `{name:war.reminder_remove} {opt:time}`.\n`{cmd:war.missing} [{opt:time}] [{opt:players}] [{opt:max_missing}] [{opt:message}]`: `{opt:time}:off` desactiva.\n`{cmd:war.categories} [{opt:sub}] [{opt:dropped}]`: activar / desactivar.\n`{cmd:war.dropped} {opt:duration}:`: plazo, ej. `2h`.\n`{cmd:war.dropped_channel} [{opt:channel}]`: canal del staff para los drops (vacío = sin motivo).\n`{cmd:war.copy_button} {opt:active}:`.\nTodo se ajusta también en `{cmd:config}` → {@page.war}. Los comandos `lineup-…` se explican en la página **📋 {@page.lineup}**.",

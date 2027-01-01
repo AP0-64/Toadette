@@ -58,6 +58,7 @@
   "vote.dropped": "Dropped",
 
   "poll.copy": "Copy",
+  "poll.copy_all": "Copy all",
   "poll.copy_off": "The Copy button is turned off.",
   "poll.no_answer": "Nobody has answered yet.",
   "poll.everyone": "All ({count})",
@@ -557,7 +558,7 @@
   "help.war.votes.name": "Votes and {@vote.dropped}",
   "help.war.votes": "Vote with the **buttons** under the poll: ✅ {@vote.can} / ❕ {@vote.sub} / ❔ {@vote.maybe} / ❌ {@vote.cant}. One vote per person. You can change your vote, but not remove it.\n**Drop**: a ✅ or ❕ who clicks ❌ **less than 2h** before the war (default) becomes **✖️ {@vote.dropped}**. If the staff chose a drops channel, a **popup first asks why**: the reason is required, and the drop only happens once the popup is confirmed (closing it changes nothing). The staff then get who dropped, which war, when and why in their channel. A {@vote.dropped} player voting ✅, ❕ or ❔ again leaves {@vote.dropped}, and the staff are told in that channel too.\n**❕ {@vote.sub}** and **✖️ {@vote.dropped}** can be turned off (separately from SQs).",
   "help.war.copy.name": "Copy button",
-  "help.war.copy": "Under each poll. It sends the person who clicks (only they see it) the names as plain text: everyone, then one list per answer. Can be turned off: it also disappears from polls already posted.",
+  "help.war.copy": "Next to each answer, and **Copy all** at the bottom of the poll. It sends the person who clicks (only they see it) the names as plain text, in a single message. Can be turned off: it also disappears from polls already posted.",
   "help.war.reminders.name": "Reminders and missing players",
   "help.war.reminders": "**Reminders**: messages sent every day at a fixed time in the war channel, as written (role mentions ping).\n**Missing players**: at **17:00** (default), one line `21:00 : +2` per war missing **1 to 3** players to reach **6**. Only ✅ count (not ❕). The set message is sent with `{manquants}` replaced by those lines. If no war qualifies, nothing is sent.",
   "help.war.commands": "`{cmd:war.channel} [{opt:channel}]`: war channel. No channel: wars off.\n`{cmd:war.title} {opt:title}:`: poll title (\"War\").\n`{cmd:war.times} {opt:times}:`: e.g. `20 21 22 23` or `20h30 21h30`.\n`{cmd:war.polls_time} {opt:time}:`: posting time (e.g. `23:35`).\n`{cmd:war.reminder_add} {opt:time} {opt:text}` / `{name:war.reminder_remove} {opt:time}`.\n`{cmd:war.missing} [{opt:time}] [{opt:players}] [{opt:max_missing}] [{opt:message}]`: `{opt:time}:off` turns it off.\n`{cmd:war.categories} [{opt:sub}] [{opt:dropped}]`: turn on / off.\n`{cmd:war.dropped} {opt:duration}:`: window, e.g. `2h`.\n`{cmd:war.dropped_channel} [{opt:channel}]`: staff channel for drops (empty = no reason).\n`{cmd:war.copy_button} {opt:active}:`.\nEverything can also be set in `{cmd:config}` → {@page.war}. The line-up commands are explained on the **📋 {@page.lineup}** page.",

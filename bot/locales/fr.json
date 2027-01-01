@@ -58,6 +58,7 @@
   "vote.dropped": "Dropped",
 
   "poll.copy": "Copier",
+  "poll.copy_all": "Tout copier",
   "poll.copy_off": "Le bouton Copier est désactivé.",
   "poll.no_answer": "Personne n'a encore répondu.",
   "poll.everyone": "Tous ({count})",
@@ -557,7 +558,7 @@
   "help.war.votes.name": "Votes et {@vote.dropped}",
   "help.war.votes": "On vote avec les **boutons** sous le sondage : ✅ {@vote.can} / ❕ {@vote.sub} / ❔ {@vote.maybe} / ❌ {@vote.cant}. Un seul vote par personne. On peut changer de vote, mais pas le retirer.\n**Drop** : un ✅ ou ❕ qui clique ❌ **moins de 2h** avant la war (par défaut) passe en **✖️ {@vote.dropped}**. Si le staff a choisi un salon des drops, une **popup demande d'abord pourquoi** : la raison est obligatoire, et le drop n'est fait qu'une fois la popup validée (la fermer ne change rien). Le staff reçoit alors dans son salon qui drop, quelle war, à quelle heure et pourquoi. Un {@vote.dropped} qui revote ✅, ❕ ou ❔ sort de {@vote.dropped}, et le staff en est aussi prévenu dans ce salon.\n**❕ {@vote.sub}** et **✖️ {@vote.dropped}** peuvent être désactivés (séparément des SQ).",
   "help.war.copy.name": "Bouton Copier",
-  "help.war.copy": "Sous chaque sondage. Il envoie à celui qui clique (lui seul le voit) les noms en texte simple : tout le monde, puis une liste par réponse. Désactivable : il disparaît aussi des sondages déjà postés.",
+  "help.war.copy": "À côté de chaque réponse, et **Tout copier** en bas du sondage. Il envoie à celui qui clique (lui seul le voit) les noms en texte simple, dans un seul message. Désactivable : il disparaît aussi des sondages déjà postés.",
   "help.war.reminders.name": "Rappels et joueurs manquants",
   "help.war.reminders": "**Rappels** : messages envoyés chaque jour à heure fixe dans le salon des wars, tels qu'ils sont écrits (les mentions de rôles pingent).\n**Joueurs manquants** : à **17h** (par défaut), une ligne `21:00 : +2` par war à qui il manque **1 à 3** joueurs pour être **6**. Seuls les ✅ comptent (pas les ❕). Le message réglé est envoyé avec `{manquants}` remplacé par ces lignes. Si aucune war n'est concernée, rien n'est envoyé.",
   "help.war.commands": "`{cmd:war.channel} [{opt:channel}]` : salon des wars. Sans salon : wars désactivées.\n`{cmd:war.title} {opt:title}:` : titre des sondages (« War »).\n`{cmd:war.times} {opt:times}:` : ex. `20 21 22 23` ou `20h30 21h30`.\n`{cmd:war.polls_time} {opt:time}:` : heure de publication (ex. `23:35`).\n`{cmd:war.reminder_add} {opt:time} {opt:text}` / `{name:war.reminder_remove} {opt:time}`.\n`{cmd:war.missing} [{opt:time}] [{opt:players}] [{opt:max_missing}] [{opt:message}]` : `{opt:time}:off` désactive.\n`{cmd:war.categories} [{opt:sub}] [{opt:dropped}]` : activer / désactiver.\n`{cmd:war.dropped} {opt:duration}:` : délai, ex. `2h`.\n`{cmd:war.dropped_channel} [{opt:channel}]` : salon du staff pour les drops (vide = pas de raison).\n`{cmd:war.copy_button} {opt:active}:`.\nTout se règle aussi dans `{cmd:config}` → {@page.war}. Les commandes `lineup-…` sont expliquées sur la page **📋 {@page.lineup}**.",

@@ -58,6 +58,7 @@
   "vote.dropped": "ドロップ",
 
   "poll.copy": "コピー",
+  "poll.copy_all": "全員コピー",
   "poll.copy_off": "コピーボタンはオフになっています。",
   "poll.no_answer": "まだ誰も回答していません。",
   "poll.everyone": "全員（{count}）",
@@ -557,7 +558,7 @@
   "help.war.votes.name": "投票と{@vote.dropped}",
   "help.war.votes": "投票の下の**ボタン**で答えます：✅ {@vote.can} / ❕ {@vote.sub} / ❔ {@vote.maybe} / ❌ {@vote.cant}。1人1票で、変更はできますが取り消しはできません。\n**ドロップ**：交流戦の開始まで**2時間を切って**から（初期設定）✅か❕の人が❌を押すと、**✖️ {@vote.dropped}**になります。スタッフがドロップ用チャンネルを選んでいる場合、**先に理由を聞くポップアップ**が表示されます。理由は必須で、送信して初めてドロップになります（閉じれば何も変わりません）。スタッフのチャンネルには、誰が、どの交流戦を、いつ、なぜドロップしたかが届きます。その後✅、❕、❔に投票し直すと{@vote.dropped}ではなくなり、これもスタッフに通知されます。\n**❕ {@vote.sub}**と**✖️ {@vote.dropped}**はオフにできます（SQとは別設定）。",
   "help.war.copy.name": "コピーボタン",
-  "help.war.copy": "各投票の下にあります。押した人だけに、名前がテキストで表示されます：まず全員、次に回答ごとの一覧。オフにすると、投稿済みの投票からも消えます。",
+  "help.war.copy": "各回答の横と、投票の一番下（**全員コピー**）にあります。押した人だけに、名前が1つのメッセージでテキスト表示されます。オフにすると、投稿済みの投票からも消えます。",
   "help.war.reminders.name": "リマインダーと不足人数",
   "help.war.reminders": "**リマインダー**：毎日決まった時刻に、書いた内容のまま交流戦チャンネルへ送信します（ロールのメンションは通知されます）。\n**不足人数**：**17時**（初期設定）に、**6人**まであと**1〜3人**の交流戦ごとに `21:00 : +2` という行を送ります。✅だけを数えます（❕は含みません）。設定したメッセージの `{manquants}` がこの一覧に置き換わります。該当する交流戦がなければ何も送りません。",
   "help.war.commands": "`{cmd:war.channel} [{opt:channel}]`：交流戦チャンネル。チャンネルなしでオフ。\n`{cmd:war.title} {opt:title}:`：投票のタイトル（「War」）。\n`{cmd:war.times} {opt:times}:`：例 `20 21 22 23` または `20:30 21:30`。\n`{cmd:war.polls_time} {opt:time}:`：投稿時刻（例：`23:35`）。\n`{cmd:war.reminder_add} {opt:time} {opt:text}` / `{name:war.reminder_remove} {opt:time}`\n`{cmd:war.missing} [{opt:time}] [{opt:players}] [{opt:max_missing}] [{opt:message}]`：`{opt:time}:off` でオフ。\n`{cmd:war.categories} [{opt:sub}] [{opt:dropped}]`：オン・オフ。\n`{cmd:war.dropped} {opt:duration}:`：期限（例：`2時間`）。\n`{cmd:war.dropped_channel} [{opt:channel}]`：ドロップを送るスタッフ用チャンネル（空欄＝理由なし）。\n`{cmd:war.copy_button} {opt:active}:`\nすべて `{cmd:config}` → {@page.war} でも設定できます。ラインナップのコマンドは**📋 {@page.lineup}**のページで説明しています。",

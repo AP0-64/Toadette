@@ -9,9 +9,11 @@ from unittest import mock
 
 import discord
 from discord import app_commands
+from discord.components import _component_factory
 
 from bot import commands, forms, i18n, lobby, polls, settings, text, war
-from bot.client import tree
+from bot.client import client, tree
+from bot.config import SQ_COLOR
 from bot.i18n import LOCALES, resolve, t
 from bot.panel import PAGES, ConfigPanel
 from bot.reminders import UNITS, parse_repeat, parse_start, repeat_text
@@ -304,24 +306,18 @@ class PublicMessages(unittest.IsolatedAsyncioTestCase):
         event = Event("12", "3v3", 2_000_000_000)
         for lang in LOCALES:
             server = GuildSettings(1, language=lang)
-            embed = discord.Embed(
-                title="3v3 (ID: #12)", description=polls.build_description(event.timestamp, server.sq, lang), color=1,
+            view = polls.PollView(
+                server.sq, "3v3 (ID: #12)", event.timestamp, SQ_COLOR, lang, polls.empty_votes()
             )
-            message = mock.MagicMock(embeds=[embed], author=polls.client.user, components=[])
+            components = [_component_factory(c) for c in view.to_components()]
+            message = mock.MagicMock(embeds=[], author=client.user, components=components)
             self.assertEqual(poll_event(message), event)
             poll = polls.read_poll(message, server)
             assert poll is not None
             self.assertEqual(poll.language, lang)
-            view = polls.poll_view(server.sq, lang)
-            message.components = [mock.MagicMock(
-                spec=discord.ActionRow, children=[
-                    mock.MagicMock(spec=discord.Button, custom_id=b.custom_id, label=b.label, style=b.style)
-                    for b in view.children
-                ],
-            )]
-            self.assertFalse(polls.poll_outdated(message, poll))
+            self.assertFalse(polls.poll_outdated(message, polls.poll_view(poll, polls.empty_votes())))
             poll.language = "ja" if lang != "ja" else "fr"
-            self.assertTrue(polls.poll_outdated(message, poll))
+            self.assertTrue(polls.poll_outdated(message, polls.poll_view(poll, polls.empty_votes())))
 
     async def test_lobby(self) -> None:
         server = full_settings(1, "fr")
@@ -343,9 +339,9 @@ class PublicMessages(unittest.IsolatedAsyncioTestCase):
         server = GuildSettings(1, language="fr")
         embed = discord.Embed(title="War 21", description="<t:2000000000:F>")
         fake = interaction("ja")
-        fake.message = mock.MagicMock(id=5, embeds=[embed], author=polls.client.user)
+        fake.message = mock.MagicMock(id=5, embeds=[embed], author=client.user)
         with mock.patch.dict(settings._cache, {1: server}):  # pylint: disable=protected-access
-            await polls.send_names(fake)
+            await polls.send_names(fake, None)
         self.assertEqual(fake.response.send_message.call_args.args[0], t("ja", "poll.no_answer"))
 
 

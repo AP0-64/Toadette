@@ -5,7 +5,7 @@ from . import commands  # noqa: F401  # pylint: disable=unused-import  (enregist
 from .client import client, text_channel, tree
 from .config import owner_channel_id
 from .i18n import CommandTranslator, language_name, t
-from .polls import PollView
+from .polls import PollButtons
 from .scheduler import start_loops
 from .settings import all_settings, get_settings
 from .sq import post_sq_polls, process_channel
@@ -27,7 +27,7 @@ async def on_ready() -> None:
     _started = True
 
     await on_startup()
-    client.add_view(PollView())
+    client.add_view(PollButtons())
     await tree.set_translator(CommandTranslator())  # Avant sync : noms et descriptions dans chaque langue
     try:
         await tree.sync()

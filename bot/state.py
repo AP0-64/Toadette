@@ -16,6 +16,8 @@ from .config import HISTORY_LIMIT
 PLANNING_LINE_PATTERN = re.compile(r"`#(\d+)` \*\*(.*?):\*\* <t:(\d+):F> - <t:\3:R>")
 POLL_TITLE_PATTERN = re.compile(r"^(.*) \(ID: #(\d+)\)$")
 POLL_TIME_PATTERN = re.compile(r"<t:(\d+):F>")
+TITLE_PREFIX = "### "  # Devant le titre d'un sondage
+VOTE_CAN_ID = "war:vote:can"  # Bouton présent sous tous les sondages
 LOBBY_NAME_PATTERN = re.compile(r" - #(\d+) - Lobby$")
 LOBBY_TIME_PATTERN = re.compile(r"<t:(\d+):R>")
 
@@ -54,18 +56,49 @@ def planning_events(message: discord.Message, authors: list[str]) -> list[Event]
     ]
 
 
+def message_parts(message: discord.Message) -> list[discord.TextDisplay | discord.Button]:
+    """Textes et boutons d'un message en composants, dans l'ordre d'affichage."""
+    parts: list[discord.TextDisplay | discord.Button] = []
+
+    def walk(component: object) -> None:
+        if isinstance(component, (discord.TextDisplay, discord.Button)):
+            parts.append(component)
+        for child in getattr(component, "children", []):
+            walk(child)
+        if isinstance(component, discord.SectionComponent):
+            walk(component.accessory)
+
+    for component in message.components:
+        walk(component)
+    return parts
+
+
+def poll_content(message: discord.Message) -> tuple[str, int] | None:
+    """Titre et heure d'un sondage publié par le bot (None si ce n'en est pas un)."""
+    if message.author != client.user:
+        return None
+    if message.embeds:  # Ancien format des sondages : un embed
+        embed = message.embeds[0]
+        if embed.fields:
+            return None  # Message de drop au staff : même titre, mais avec un champ
+        title, text = embed.title or "", embed.description or ""
+    else:
+        parts = message_parts(message)
+        if not any(isinstance(p, discord.Button) and p.custom_id == VOTE_CAN_ID for p in parts):
+            return None
+        header = next((p.content for p in parts if isinstance(p, discord.TextDisplay)), "")
+        title, _, text = header.removeprefix(TITLE_PREFIX).partition("\n")
+    when = POLL_TIME_PATTERN.search(text)
+    return (title, int(when.group(1))) if when else None
+
+
 def poll_event(message: discord.Message) -> Event | None:
-    """Event d'un sondage publié par le bot (None si ce n'est pas un sondage)."""
-    if message.author != client.user or not message.embeds:
+    """Event d'un sondage SQ publié par le bot (None si ce n'en est pas un)."""
+    content = poll_content(message)
+    title = POLL_TITLE_PATTERN.match(content[0]) if content else None
+    if content is None or title is None:
         return None
-    embed = message.embeds[0]
-    if embed.fields:
-        return None  # Message de drop au staff : même titre, mais avec un champ
-    title = POLL_TITLE_PATTERN.match(embed.title or "")
-    when = POLL_TIME_PATTERN.search(embed.description or "")
-    if not title or not when:
-        return None
-    return Event(title.group(2), title.group(1), int(when.group(1)))
+    return Event(title.group(2), title.group(1), content[1])
 
 
 @dataclass

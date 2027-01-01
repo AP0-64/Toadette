@@ -26,7 +26,7 @@ LIMITS = [
     (r".*hint|.*summary", 100),
     (r".*form\..*placeholder", 100),
     (r"menu\..*|help\.menu\..*", 150),
-    (r"button\..*|.*\.button|poll\.copy", 80),
+    (r"button\..*|.*\.button|poll\.copy(_all)?", 80),
     (r"page\..*|help\.setup|suggest\..*", 80),
     (r"help\..*\.name|help\.commands", 256),
 ]
