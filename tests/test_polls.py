@@ -63,6 +63,17 @@ class PollMessages(unittest.IsolatedAsyncioTestCase):
         await polls.refresh_buttons(message, self.settings)
         message.edit.assert_awaited_once()
 
+    async def test_buttons_move_under_the_box(self) -> None:
+        """Un sondage posté avec les boutons dans le cadre est remis à jour."""
+        view = self.view()
+        box, buttons = view.children
+        self.assertIsInstance(buttons, discord.ui.ActionRow)
+        view.remove_item(buttons)
+        box.add_item(buttons)
+        message = posted(view)
+        await polls.refresh_buttons(message, self.settings)
+        message.edit.assert_awaited_once()
+
     async def test_old_embed_is_converted(self) -> None:
         message = posted(embeds=[discord.Embed(title="War 21", description=f"<t:{STAMP}:F> - <t:{STAMP}:R>")])
         await polls.refresh_buttons(message, self.settings)

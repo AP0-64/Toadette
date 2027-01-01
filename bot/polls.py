@@ -178,7 +178,8 @@ def poll_outdated(message: discord.Message, view: "PollView") -> bool:
     expected = [
         item for item in view.walk_children() if isinstance(item, (discord.ui.TextDisplay, discord.ui.Button))
     ]
-    return summary(message_parts(message)) != summary(expected)
+    # Nombre de blocs : les boutons de vote étaient avant dans le cadre
+    return len(message.components) != len(view.children) or summary(message_parts(message)) != summary(expected)
 
 
 async def refresh_buttons(message: discord.Message, settings: GuildSettings) -> None:
@@ -238,8 +239,8 @@ class PollView(discord.ui.LayoutView):
                 buttons.add_item(VoteButton(key, emoji))
         if options.copy_button:
             buttons.add_item(CopyButton(None, t(language, "poll.copy_all")))
-        box.add_item(buttons)
         self.add_item(box)
+        self.add_item(buttons)  # Sous le cadre, pas dedans
 
 
 class PollButtons(discord.ui.View):
